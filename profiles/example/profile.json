@@ -1,6 +1,6 @@
 {
     "name": "Example",
-    "model": "models/model.onnx",
+    "model": "models/yolov8n.onnx",
     "model_input_size": [640, 640],
     "postprocessor": "yolov8",
     "detection_region": {

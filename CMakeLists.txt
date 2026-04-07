@@ -52,7 +52,11 @@ add_subdirectory(src/action)
 add_subdirectory(src/gui)
 
 # ── Main executable ─────────────────────────────────────────────────
-add_executable(screen-detect src/main.cu)
+add_executable(screen-detect
+    src/main.cu
+    src/application.cu
+    src/pipeline.cu
+)
 
 target_link_libraries(screen-detect PRIVATE
     sd_core

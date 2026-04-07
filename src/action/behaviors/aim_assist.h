@@ -5,7 +5,7 @@ namespace sd {
 
 class AimAssist : public Behavior {
 public:
-    void update() override;
+    ActionIntent update(const WorldSnapshot& snapshot) override;
 };
 
 } // namespace sd

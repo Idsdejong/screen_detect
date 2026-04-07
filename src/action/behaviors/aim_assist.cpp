@@ -2,8 +2,9 @@
 
 namespace sd {
 
-void AimAssist::update() {
+ActionIntent AimAssist::update(const WorldSnapshot& /*snapshot*/) {
     // TODO: Phase 5
+    return {};
 }
 
 } // namespace sd

@@ -24,11 +24,58 @@ bool DxgiCapture::init(ID3D11Device* device, uint32_t output_index) {
         return false;
     }
 
+    // Enumerate all outputs on this adapter and log them
+    std::printf("[DxgiCapture] Enumerating outputs on adapter:\n");
+    int first_active = -1;
+    for (UINT i = 0; ; ++i) {
+        IDXGIOutput* out = nullptr;
+        if (adapter->EnumOutputs(i, &out) == DXGI_ERROR_NOT_FOUND) break;
+
+        DXGI_OUTPUT_DESC desc{};
+        out->GetDesc(&desc);
+        bool attached = desc.AttachedToDesktop != 0;
+
+        std::printf("  [%u] %ls  %ldx%ld  attached=%s\n", i, desc.DeviceName,
+                    desc.DesktopCoordinates.right - desc.DesktopCoordinates.left,
+                    desc.DesktopCoordinates.bottom - desc.DesktopCoordinates.top,
+                    attached ? "YES" : "NO");
+
+        if (attached && first_active < 0)
+            first_active = static_cast<int>(i);
+
+        out->Release();
+    }
+
+    // Pick output: use requested index if valid, otherwise first active
+    uint32_t selected = output_index;
+    if (first_active >= 0 && selected != static_cast<uint32_t>(first_active)) {
+        // Verify the requested index is actually attached
+        IDXGIOutput* check = nullptr;
+        bool requested_ok = false;
+        if (SUCCEEDED(adapter->EnumOutputs(selected, &check))) {
+            DXGI_OUTPUT_DESC desc{};
+            check->GetDesc(&desc);
+            requested_ok = desc.AttachedToDesktop != 0;
+            check->Release();
+        }
+        if (!requested_ok) {
+            std::printf("[DxgiCapture] Output %u is not active, using output %d instead\n",
+                        selected, first_active);
+            selected = static_cast<uint32_t>(first_active);
+        }
+    }
+
+    if (first_active < 0) {
+        std::printf("[DxgiCapture] No active outputs found on adapter\n");
+        adapter->Release();
+        return false;
+    }
+
     IDXGIOutput* output = nullptr;
-    hr = adapter->EnumOutputs(output_index, &output);
+    hr = adapter->EnumOutputs(selected, &output);
     adapter->Release();
     if (FAILED(hr)) {
-        std::printf("[DxgiCapture] EnumOutputs(%u) failed: 0x%08lX\n", output_index, hr);
+        std::printf("[DxgiCapture] EnumOutputs(%u) failed: 0x%08lX\n", selected, hr);
         return false;
     }
 
@@ -127,6 +174,7 @@ void DxgiCapture::copyRegionTo(ID3D11Texture2D* dest, const CaptureRegion& regio
     box.back   = 1;
 
     context_->CopySubresourceRegion(dest, 0, 0, 0, 0, acquired_tex_, 0, &box);
+    context_->Flush();
 }
 
 } // namespace sd
