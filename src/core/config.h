@@ -25,6 +25,10 @@ struct AppConfig {
         int    model_height = 640;
         size_t workspace_mb = 256;
         bool   fp16         = true;
+        bool   int8         = false;
+        std::string calibration_images_dir;
+        std::string calibration_cache;
+        bool   use_cuda_graph = true;
     } inference;
 
     struct Preprocess {
@@ -38,6 +42,7 @@ struct AppConfig {
         float confidence_threshold = 0.25f;
         float nms_threshold        = 0.45f;
         int   max_detections       = 100;
+        bool  use_gpu_nms          = false;
     } postprocess;
 
     struct Action {

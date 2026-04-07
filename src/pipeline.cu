@@ -6,6 +6,7 @@
 #include <cuda_runtime.h>
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <algorithm>
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -50,6 +51,12 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     eng_cfg.model_height = model_h;
     eng_cfg.workspace_mb = config_.inference.workspace_mb;
     eng_cfg.fp16         = config_.inference.fp16;
+    eng_cfg.int8         = config_.inference.int8;
+    eng_cfg.calibration_images_dir = config_.inference.calibration_images_dir;
+    eng_cfg.calibration_cache      = config_.inference.calibration_cache;
+    std::memcpy(eng_cfg.preprocess_mean, config_.preprocess.mean, sizeof(eng_cfg.preprocess_mean));
+    std::memcpy(eng_cfg.preprocess_std_dev, config_.preprocess.std_dev, sizeof(eng_cfg.preprocess_std_dev));
+    eng_cfg.preprocess_scale = config_.preprocess.scale;
 
     std::printf("\n[Pipeline] Loading TensorRT engine...\n");
     if (!engine_.init(eng_cfg))
@@ -67,6 +74,7 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     pp_cfg.confidence_threshold = config_.postprocess.confidence_threshold;
     pp_cfg.nms_threshold        = config_.postprocess.nms_threshold;
     pp_cfg.max_detections       = config_.postprocess.max_detections;
+    pp_cfg.use_gpu_nms          = config_.postprocess.use_gpu_nms;
     postprocessor_.init(pp_cfg, transform_);
 
     TriggerBot::Config tb_cfg;
@@ -160,7 +168,10 @@ void Pipeline::inferenceLoop() {
         );
         interop_.unmap(idx, stream);
 
-        engine_.infer(d_input_, stream);
+        if (config_.inference.use_cuda_graph)
+            engine_.inferWithGraph(d_input_, stream);
+        else
+            engine_.infer(d_input_, stream);
         double infer_ms = qpcElapsedMs(t0);
 
         auto dets = postprocessor_.process(engine_.outputs());

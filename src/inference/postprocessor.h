@@ -16,6 +16,7 @@ public:
         float confidence_threshold = 0.25f;
         float nms_threshold        = 0.45f;
         int   max_detections       = 100;
+        bool  use_gpu_nms          = false;
     };
 
     void init(const Config& config, const CoordinateTransform& transform);
@@ -28,6 +29,7 @@ public:
 
 private:
     std::vector<Detection> decodeYolov8(const float* data, const std::vector<int>& shape);
+    std::vector<Detection> decodeEfficientNMS(const std::vector<TensorrtEngine::TensorInfo>& outputs);
     static void nms(std::vector<Detection>& dets, float threshold);
     static float iou(const Detection& a, const Detection& b);
 

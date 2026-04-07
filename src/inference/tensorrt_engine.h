@@ -15,6 +15,8 @@ namespace nvinfer1 {
 
 namespace sd {
 
+class Int8Calibrator;
+
 class TensorrtEngine {
 public:
     struct Config {
@@ -24,6 +26,16 @@ public:
         int    model_height = 640;
         size_t workspace_mb = 256;
         bool   fp16         = true;
+        bool   int8         = false;
+
+        // INT8 calibration
+        std::string calibration_images_dir;
+        std::string calibration_cache;
+
+        // Preprocessing params (needed by INT8 calibrator)
+        float preprocess_mean[3]    = {0.f, 0.f, 0.f};
+        float preprocess_std_dev[3] = {1.f, 1.f, 1.f};
+        float preprocess_scale      = 1.0f / 255.0f;
     };
 
     struct TensorInfo {
@@ -34,7 +46,7 @@ public:
         size_t           byte_size   = 0;
     };
 
-    ~TensorrtEngine() { shutdown(); }
+    ~TensorrtEngine();
 
     // Build or load a cached TensorRT engine from an ONNX model.
     bool init(const Config& config);
@@ -42,6 +54,9 @@ public:
 
     // Run inference. input_device is a device pointer [1,3,H,W] float.
     bool infer(float* input_device, cudaStream_t stream = nullptr);
+
+    // Run inference with CUDA graph replay (captures on first valid call).
+    bool inferWithGraph(float* input_device, cudaStream_t stream);
 
     // After infer(), output tensors have been copied to host.
     const std::vector<TensorInfo>& outputs() const { return outputs_; }
@@ -52,7 +67,8 @@ public:
 private:
     // Engine build / cache helpers
     std::string buildCacheKey(const std::string& onnx_path) const;
-    bool        buildFromOnnx(const std::string& onnx_path, const std::string& engine_path);
+    bool        buildFromOnnx(const std::string& onnx_path, const std::string& engine_path,
+                              const Config& config);
     bool        loadSerialized(const std::string& engine_path);
     bool        setupIO();
 
@@ -70,6 +86,17 @@ private:
     int    model_height_ = 0;
     size_t workspace_bytes_ = 0;
     bool   fp16_ = true;
+    bool   int8_ = false;
+
+    // INT8 calibration (owned, cleaned up in shutdown)
+    Int8Calibrator* calibrator_ = nullptr;
+
+    // CUDA Graph capture
+    cudaGraph_t     graph_      = nullptr;
+    cudaGraphExec_t graph_exec_ = nullptr;
+    bool graph_captured_ = false;
+    int  warmup_frames_  = 0;
+    static constexpr int WARMUP_COUNT = 2;
 };
 
 } // namespace sd

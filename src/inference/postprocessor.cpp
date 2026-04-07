@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 namespace sd {
 
@@ -18,13 +19,16 @@ std::vector<Detection> Postprocessor::process(
     const auto& out = outputs[0];
 
     std::vector<Detection> dets;
-    if (config_.type == "yolov8") {
+
+    if (config_.use_gpu_nms) {
+        // EfficientNMS_TRT output — NMS already done on GPU
+        dets = decodeEfficientNMS(outputs);
+    } else if (config_.type == "yolov8") {
         dets = decodeYolov8(out.host_ptr, out.shape);
+        // NMS
+        nms(dets, config_.nms_threshold);
     }
     // TODO: rt-detr decoder
-
-    // NMS
-    nms(dets, config_.nms_threshold);
 
     // Limit count
     if (static_cast<int>(dets.size()) > config_.max_detections)
@@ -122,6 +126,68 @@ std::vector<Detection> Postprocessor::decodeYolov8(
         det.y2 = cy + h * 0.5f;
         det.confidence = max_score;
         det.class_id   = max_class;
+        dets.push_back(det);
+    }
+
+    return dets;
+}
+
+// EfficientNMS_TRT output tensors:
+//   "num_detections"   [1, 1]      int32
+//   "detection_boxes"  [1, max, 4] float32 (x1, y1, x2, y2 in model coords)
+//   "detection_scores" [1, max]    float32
+//   "detection_classes"[1, max]    int32
+std::vector<Detection> Postprocessor::decodeEfficientNMS(
+    const std::vector<TensorrtEngine::TensorInfo>& outputs
+) {
+    // Find outputs by name
+    const float* num_det_ptr  = nullptr;
+    const float* boxes_ptr    = nullptr;
+    const float* scores_ptr   = nullptr;
+    const float* classes_ptr  = nullptr;
+    int max_det = 0;
+
+    for (const auto& out : outputs) {
+        if (out.name == "num_detections")   num_det_ptr = out.host_ptr;
+        else if (out.name == "detection_boxes") {
+            boxes_ptr = out.host_ptr;
+            if (out.shape.size() >= 2) max_det = out.shape[1];
+        }
+        else if (out.name == "detection_scores") scores_ptr  = out.host_ptr;
+        else if (out.name == "detection_classes") classes_ptr = out.host_ptr;
+    }
+
+    if (!num_det_ptr || !boxes_ptr || !scores_ptr || !classes_ptr) {
+        std::printf("[PP] EfficientNMS outputs not found\n");
+        return {};
+    }
+
+    // num_detections is int32 stored in float buffer
+    int32_t count;
+    std::memcpy(&count, num_det_ptr, sizeof(int32_t));
+
+    if (count <= 0) return {};
+    if (count > max_det) count = max_det;
+    if (count > config_.max_detections) count = config_.max_detections;
+
+    std::vector<Detection> dets;
+    dets.reserve(count);
+
+    for (int32_t i = 0; i < count; ++i) {
+        float score = scores_ptr[i];
+        if (score < config_.confidence_threshold) continue;
+
+        int32_t class_id;
+        std::memcpy(&class_id, reinterpret_cast<const char*>(classes_ptr) + i * sizeof(int32_t),
+                     sizeof(int32_t));
+
+        Detection det;
+        det.x1 = boxes_ptr[i * 4 + 0];
+        det.y1 = boxes_ptr[i * 4 + 1];
+        det.x2 = boxes_ptr[i * 4 + 2];
+        det.y2 = boxes_ptr[i * 4 + 3];
+        det.confidence = score;
+        det.class_id   = class_id;
         dets.push_back(det);
     }
 

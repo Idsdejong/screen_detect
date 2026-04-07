@@ -3,6 +3,10 @@
     "model": "models/yolov8n.onnx",
     "model_input_size": [640, 640],
     "postprocessor": "yolov8",
+    "fp16": true,
+    "int8": false,
+    "use_cuda_graph": true,
+    "use_gpu_nms": false,
     "detection_region": {
         "width": 640,
         "height": 640,

@@ -81,10 +81,30 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
         out.inference.model_width  = j["model_input_size"][0].get<int>();
         out.inference.model_height = j["model_input_size"][1].get<int>();
     }
+    if (j.contains("fp16"))
+        out.inference.fp16 = j["fp16"].get<bool>();
+    if (j.contains("int8"))
+        out.inference.int8 = j["int8"].get<bool>();
+    if (j.contains("workspace_mb"))
+        out.inference.workspace_mb = j["workspace_mb"].get<size_t>();
+    if (j.contains("use_cuda_graph"))
+        out.inference.use_cuda_graph = j["use_cuda_graph"].get<bool>();
+    if (j.contains("calibration_images_dir")) {
+        auto rel = j["calibration_images_dir"].get<std::string>();
+        auto abs = fs::path(profile_path) / rel;
+        out.inference.calibration_images_dir = fs::exists(abs) ? fs::canonical(abs).string() : abs.string();
+    }
+    if (j.contains("calibration_cache")) {
+        auto rel = j["calibration_cache"].get<std::string>();
+        auto abs = fs::path(profile_path) / rel;
+        out.inference.calibration_cache = abs.string();
+    }
 
     // Postprocessor
     if (j.contains("postprocessor"))
         out.postprocess.type = j["postprocessor"].get<std::string>();
+    if (j.contains("use_gpu_nms"))
+        out.postprocess.use_gpu_nms = j["use_gpu_nms"].get<bool>();
 
     // Detection region
     if (j.contains("detection_region")) {
