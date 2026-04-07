@@ -1,0 +1,6 @@
+{
+    "type": "trigger_bot",
+    "activation_key": "VK_XBUTTON2",
+    "fire_delay_ms": 50,
+    "fire_delay_jitter_ms": 20
+}
