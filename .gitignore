@@ -79,3 +79,11 @@ cmake-build-*/
 *.onnx
 
 data/
+
+# Python
+python/.venv/
+python/__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+runs/

@@ -1,77 +1,41 @@
 #!/usr/bin/env python3
-"""
-Fine-tune RF-DETR on a COCO-format dataset.
+from pathlib import Path
 
-RF-DETR uses DETR-style bipartite matching — NMS-free.
-Converges faster than YOLO (~50 epochs vs ~100).
+_ROOT      = Path(__file__).resolve().parent.parent
 
-Dataset layout expected by RF-DETR:
-  dataset_coco/
-    images/train/   *.jpg
-    images/val/     *.jpg
-    annotations/
-      train.json    (COCO format)
-      val.json
-
-If your data is in Roboflow YOLO format, run convert_yolo_to_coco.py first,
-or re-export from Roboflow choosing "COCO" format directly.
-
-Usage:
-  python train_rfdetr.py --data dataset_coco/ --variant base --epochs 50
-"""
-import argparse
-
-
-def parse():
-    p = argparse.ArgumentParser()
-    p.add_argument("--data",       required=True,
-                   help="Path to COCO-format dataset root")
-    p.add_argument("--variant",    default="base",
-                   choices=["small", "base", "large"],
-                   help="RF-DETR variant: small~48 mAP, base~53 mAP, large=best")
-    p.add_argument("--epochs",     type=int, default=50,
-                   help="DETR converges faster than YOLO; 50 is usually sufficient")
-    p.add_argument("--batch",      type=int, default=4,
-                   help="Per-GPU batch size. RTX 3070 8 GB: use 4 for base, 2 for large")
-    p.add_argument("--grad_accum", type=int, default=4,
-                   help="Gradient accumulation steps. Effective batch = batch * grad_accum")
-    p.add_argument("--lr",         type=float, default=1e-4)
-    p.add_argument("--output_dir", default="runs/rfdetr")
-    p.add_argument("--resume",     default=None,
-                   help="Path to checkpoint to resume from (.pth or .ckpt)")
-    return p.parse_args()
+DATA       = _ROOT / "data/game_0"
+VARIANT    = "small"  # small  base  large
+EPOCHS     = 50
+BATCH      = 4       # RTX 3070 8 GB: 4 for base, 2 for large
+GRAD_ACCUM = 4       # effective batch = BATCH * GRAD_ACCUM
+LR         = 1e-4
+OUTPUT_DIR = "runs/rfdetr"
+RESUME     = None    # path to .pth checkpoint to resume from, or None
 
 
 def main():
-    args = parse()
-
-    if args.variant == "small":
+    if VARIANT == "small":
         from rfdetr import RFDETRSmall as RFDETR
-    elif args.variant == "large":
+    elif VARIANT == "large":
         from rfdetr import RFDETRLarge as RFDETR
     else:
         from rfdetr import RFDETRBase as RFDETR
 
-    print(f"[train_rfdetr] RF-DETR-{args.variant.capitalize()}")
-    print(f"  Dataset:   {args.data}")
-    print(f"  Epochs:    {args.epochs}")
-    print(f"  Batch:     {args.batch}  grad_accum={args.grad_accum}  "
-          f"(effective batch={args.batch * args.grad_accum})")
+    print(f"[train_rfdetr] RF-DETR-{VARIANT.capitalize()}  epochs={EPOCHS}  "
+          f"batch={BATCH}  grad_accum={GRAD_ACCUM}  (effective={BATCH * GRAD_ACCUM})")
+    print(f"  Dataset: {DATA}")
 
-    model = RFDETR(pretrain_weights=args.resume)
+    model = RFDETR(pretrain_weights=RESUME)
     model.train(
-        dataset_dir=args.data,
-        epochs=args.epochs,
-        batch_size=args.batch,
-        grad_accum_steps=args.grad_accum,
-        lr=args.lr,
+        dataset_dir=str(DATA),
+        epochs=EPOCHS,
+        batch_size=BATCH,
+        grad_accum_steps=GRAD_ACCUM,
+        lr=LR,
         device="cuda",
-        output_dir=args.output_dir,
+        output_dir=OUTPUT_DIR,
     )
-
-    best = f"{args.output_dir}/checkpoint_best_total.pth"
-    print(f"\nTraining complete. Best weights: {best}")
-    print(f"Next step: python export_rfdetr.py --weights {best} --profile profiles/<name>")
+    print(f"\nDone. Best weights: {OUTPUT_DIR}/checkpoint_best_total.pth")
 
 
 if __name__ == "__main__":
