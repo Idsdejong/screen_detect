@@ -70,6 +70,7 @@ private:
     bool pipeline_running_ = false;
     bool wants_start_      = false;
     bool wants_stop_       = false;
+    int  selected_model_idx_ = 0;  // index into config_->models
 
     // Keybind capture
     bool     capturing_key_  = false;

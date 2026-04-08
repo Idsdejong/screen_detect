@@ -2,6 +2,8 @@
 #include "core/graphics_device.h"
 #include "core/timing.h"
 #include "inference/preprocessor.h"
+#include "inference/yolo26_postprocessor.h"
+#include "inference/rfdetr_postprocessor.h"
 
 #include <cuda_runtime.h>
 #include <chrono>
@@ -17,8 +19,9 @@
 namespace sd {
 
 bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
-    config_ = config;
-    d3d_context_ = device.context();
+    config_              = config;
+    active_model_entry_  = config.activeModelEntry();
+    d3d_context_         = device.context();
 
     if (!capture_.init(device.device(), config_.capture.display_index))
         return false;
@@ -33,7 +36,6 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     else
         region_ = { config_.capture.region_x, config_.capture.region_y, reg_w, reg_h };
 
-    // Write back computed region origin so GUI overlay math uses the actual values
     config_.capture.region_x = region_.x;
     config_.capture.region_y = region_.y;
 
@@ -47,40 +49,44 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     if (!interop_.init(tex_ptrs, FrameBuffer::BUFFER_COUNT))
         return false;
 
-    int model_w = config_.inference.model_width;
-    int model_h = config_.inference.model_height;
+    const auto& me = active_model_entry_;
 
     TensorrtEngine::Config eng_cfg;
-    eng_cfg.onnx_path    = config_.inference.onnx_path;
-    eng_cfg.model_width  = model_w;
-    eng_cfg.model_height = model_h;
+    eng_cfg.onnx_path    = me.onnx_path;
+    eng_cfg.model_width  = me.model_width;
+    eng_cfg.model_height = me.model_height;
     eng_cfg.workspace_mb = config_.inference.workspace_mb;
     eng_cfg.fp16         = config_.inference.fp16;
     eng_cfg.int8         = config_.inference.int8;
     eng_cfg.calibration_images_dir = config_.inference.calibration_images_dir;
     eng_cfg.calibration_cache      = config_.inference.calibration_cache;
-    std::memcpy(eng_cfg.preprocess_mean, config_.preprocess.mean, sizeof(eng_cfg.preprocess_mean));
-    std::memcpy(eng_cfg.preprocess_std_dev, config_.preprocess.std_dev, sizeof(eng_cfg.preprocess_std_dev));
-    eng_cfg.preprocess_scale = config_.preprocess.scale;
+    std::memcpy(eng_cfg.preprocess_mean,    me.preprocess_mean, sizeof(eng_cfg.preprocess_mean));
+    std::memcpy(eng_cfg.preprocess_std_dev, me.preprocess_std,  sizeof(eng_cfg.preprocess_std_dev));
+    eng_cfg.preprocess_scale = me.preprocess_scale;
 
-    std::printf("\n[Pipeline] Loading TensorRT engine...\n");
+    std::printf("\n[Pipeline] Loading TensorRT engine  [%s  %dx%d]\n",
+                me.name.c_str(), me.model_width, me.model_height);
     if (!engine_.init(eng_cfg))
         return false;
 
-    cudaMalloc(&d_input_, 1 * 3 * model_h * model_w * sizeof(float));
+    cudaMalloc(&d_input_, 1 * 3 * me.model_height * me.model_width * sizeof(float));
 
-    transform_.scale_x  = static_cast<float>(reg_w) / model_w;
-    transform_.scale_y  = static_cast<float>(reg_h) / model_h;
+    transform_.scale_x  = static_cast<float>(reg_w) / me.model_width;
+    transform_.scale_y  = static_cast<float>(reg_h) / me.model_height;
     transform_.offset_x = static_cast<float>(region_.x);
     transform_.offset_y = static_cast<float>(region_.y);
 
-    Postprocessor::Config pp_cfg;
-    pp_cfg.type                 = config_.postprocess.type;
-    pp_cfg.confidence_threshold = config_.postprocess.confidence_threshold;
-    pp_cfg.nms_threshold        = config_.postprocess.nms_threshold;
-    pp_cfg.max_detections       = config_.postprocess.max_detections;
-    pp_cfg.use_gpu_nms          = config_.postprocess.use_gpu_nms;
-    postprocessor_.init(pp_cfg, transform_);
+    // Instantiate the correct postprocessor for the active architecture
+    if (me.arch == ModelArch::YOLO26) {
+        auto pp = std::make_unique<Yolo26Postprocessor>();
+        pp->init(me.confidence_threshold, me.max_detections, transform_);
+        postprocessor_ = std::move(pp);
+    } else {
+        auto pp = std::make_unique<RfDetrPostprocessor>();
+        pp->setModelSize(me.model_width, me.model_height);
+        pp->init(me.confidence_threshold, me.max_detections, transform_);
+        postprocessor_ = std::move(pp);
+    }
 
     // Tracker
     tracker_enabled_ = config_.tracker.enabled;
@@ -94,7 +100,6 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
         tracker_.init(tk_cfg);
     }
 
-    // Behaviors — register based on active_behaviors config
     const auto& behaviors = config_.active_behaviors;
 
     bool action_1_active = std::find(behaviors.begin(), behaviors.end(), "action_1") != behaviors.end();
@@ -135,12 +140,10 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     if (action_1_active) controller_.addBehavior(&action_1_);
     if (action_2_active)  controller_.addBehavior(&action_2_);
 
-    // Preview staging texture for GUI
-    if (gui_state_) {
+    if (gui_state_)
         frame_buffer_.initPreview(device.device(), reg_w, reg_h);
-    }
 
-    std::printf("\n[Config] Region: %ux%u centered  Activation: 0x%02X  Mode: %s\n",
+    std::printf("[Config] Region: %ux%u  Activation: 0x%02X  Mode: %s\n",
                 reg_w, reg_h,
                 config_.action_1.activation_key,
                 config_.action.dry_run ? "DRY-RUN" : "LIVE");
@@ -181,7 +184,6 @@ void Pipeline::captureLoop() {
         meta.height = config_.capture.region_height;
         capture_.releaseFrame();
 
-        // Generate preview for GUI (capture thread, ~0.3ms, ample slack)
         if (gui_state_ && gui_state_->preview_enabled.load(std::memory_order_relaxed)) {
             auto& pf = gui_state_->preview.writeBuffer();
             if (frame_buffer_.generatePreview(d3d_context_, pf)) {
@@ -200,8 +202,7 @@ void Pipeline::inferenceLoop() {
     cudaStream_t stream = nullptr;
     cudaStreamCreate(&stream);
 
-    int model_w = config_.inference.model_width;
-    int model_h = config_.inference.model_height;
+    const auto& me = active_model_entry_;
 
     while (shared_.running.load(std::memory_order_relaxed)) {
         if (!frame_buffer_.consume()) {
@@ -220,9 +221,9 @@ void Pipeline::inferenceLoop() {
             interop_.surface(idx), d_input_,
             0, 0,
             config_.capture.region_width, config_.capture.region_height,
-            model_w, model_h,
-            config_.preprocess.mean, config_.preprocess.std_dev,
-            config_.preprocess.scale, stream
+            me.model_width, me.model_height,
+            me.preprocess_mean, me.preprocess_std,
+            me.preprocess_scale, stream
         );
         interop_.unmap(idx, stream);
 
@@ -232,7 +233,7 @@ void Pipeline::inferenceLoop() {
             engine_.infer(d_input_, stream);
         double infer_ms = qpcElapsedMs(t0);
 
-        auto dets = postprocessor_.process(engine_.outputs());
+        auto dets = postprocessor_->process(engine_.outputs());
 
         auto& result = shared_.detections.writeBuffer();
         int count = static_cast<int>(dets.size());
@@ -243,7 +244,6 @@ void Pipeline::inferenceLoop() {
         result.inference_ms = infer_ms;
         shared_.detections.publish();
 
-        // Tracker update (on inference thread, after postprocessing)
         if (tracker_enabled_) {
             float ego_dx = 0, ego_dy = 0;
             shared_.mouse_delta.consumeAndReset(ego_dx, ego_dy);
@@ -322,6 +322,7 @@ void Pipeline::stop() {
     if (inference_thread_.joinable()) inference_thread_.join();
     if (action_thread_.joinable())    action_thread_.join();
 
+    postprocessor_.reset();
     if (d_input_) { cudaFree(d_input_); d_input_ = nullptr; }
     interop_.shutdown();
     frame_buffer_.shutdown();

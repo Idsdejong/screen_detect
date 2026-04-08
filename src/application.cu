@@ -14,14 +14,20 @@ int Application::run() {
         return 1;
     }
 
-    if (config_.inference.onnx_path.empty() ||
-        !std::filesystem::exists(config_.inference.onnx_path)) {
-        std::printf("[ERROR] ONNX model not found: %s\n",
-                    config_.inference.onnx_path.c_str());
+    if (config_.models.empty()) {
+        std::printf("[ERROR] No models defined in profile\n");
         return 1;
     }
 
-    std::printf("[Model] %s\n", config_.inference.onnx_path.c_str());
+    const auto& active = config_.activeModelEntry();
+    if (active.onnx_path.empty() || !std::filesystem::exists(active.onnx_path)) {
+        std::printf("[ERROR] ONNX model not found: %s\n", active.onnx_path.c_str());
+        return 1;
+    }
+
+    std::printf("[Model] %s  (%s  %dx%d)\n",
+                active.onnx_path.c_str(), active.name.c_str(),
+                active.model_width, active.model_height);
 
     if (!device_.init())
         return 1;
@@ -80,8 +86,11 @@ int Application::run() {
             gui_.setPipelineRunning(false);
         }
         if (gui_.wantsStart() && !pipeline_.isRunning()) {
-            // Apply pending keybinds
-            // (could be extended with model selection, etc.)
+            // Apply pending model selection from GUI
+            if (!gui_state_.pending_model_name.empty()) {
+                config_.active_model = gui_state_.pending_model_name;
+                gui_state_.pending_model_name.clear();
+            }
             pipeline_.init(config_, device_);
             pipeline_.start();
             gui_.setPipelineRunning(true);

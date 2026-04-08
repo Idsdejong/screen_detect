@@ -181,6 +181,15 @@ bool GuiManager::init(GuiState* state, AppConfig* config) {
     pending_keys_[0] = config->action_1.activation_key;
     pending_keys_[1] = config->action_2.activation_key;
 
+    // Find the index of the active model in the models list
+    selected_model_idx_ = 0;
+    for (int i = 0; i < static_cast<int>(config->models.size()); ++i) {
+        if (config->models[i].name == config->active_model) {
+            selected_model_idx_ = i;
+            break;
+        }
+    }
+
     if (!createWindow()) return false;
     if (!initD3D11())    return false;
     initImGui();
@@ -285,6 +294,28 @@ void GuiManager::renderControlPanel() {
         if (ImGui::Button("Start Pipeline", ImVec2(200, 30)))
             wants_start_ = true;
     }
+
+    ImGui::Separator();
+
+    // Model architecture selector — disabled while pipeline is running
+    ImGui::Text("Model");
+    ImGui::BeginDisabled(pipeline_running_);
+    if (!config_->models.empty()) {
+        // Build label for current selection
+        const char* current_label = config_->models[selected_model_idx_].name.c_str();
+        if (ImGui::BeginCombo("##model", current_label)) {
+            for (int i = 0; i < static_cast<int>(config_->models.size()); ++i) {
+                bool is_selected = (i == selected_model_idx_);
+                if (ImGui::Selectable(config_->models[i].name.c_str(), is_selected)) {
+                    selected_model_idx_ = i;
+                    gui_state_->pending_model_name = config_->models[i].name;
+                }
+                if (is_selected) ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndCombo();
+        }
+    }
+    ImGui::EndDisabled();
 
     ImGui::Separator();
 

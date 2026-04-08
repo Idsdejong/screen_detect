@@ -607,26 +607,3 @@ screen-detect/
 Note: `dxgi_capture` uses `.cpp`, not `.cu`. DXGI Desktop Duplication is pure Win32/D3D11 API with no CUDA. Only files that contain CUDA kernels or CUDA API calls use the `.cu` extension.
 
 Each subdirectory under `src/` builds as a static library via CMake `add_library(... STATIC ...)`. The main executable links them all. This keeps compilation incremental and allows unit testing of individual components without building the entire pipeline.
-
-## 17. Development Phases
-
-### Phase 1 — Project Skeleton
-CMakeLists.txt with CUDA, TensorRT, D3D11/DXGI all linking. `FindTensorRT.cmake`. Directory structure. `main.cu` that creates a D3D11 device, queries CUDA device properties, and exits. `VERSIONS.md` populated. Proves the build works.
-
-### Phase 2 — Capture + Interop
-`DxgiCapture` class wrapping Desktop Duplication. Triple-buffered texture ring (`FrameBuffer`). CUDA interop mapping (`D3DCudaInterop`). Trivial CUDA kernel reading from the mapped texture. QPC timestamp plumbing. Latency measurement of the capture path.
-
-### Phase 3 — Inference Pipeline
-`Preprocessor` CUDA kernel (§8). `TensorrtEngine` class with ONNX→engine building, caching, and inference. `Postprocessor` with YOLOv8 box decoding. `CoordinateTransform`. End-to-end: capture frame → preprocess → infer → print detections in screen coordinates.
-
-### Phase 4 — action 1 (End-to-End Proof)
-`TripleBuffer<T>` template. `SharedState`. `ActionController` with four-state machine. `SendInputBackend`. `ActionOne` behavior module (simple: crosshair in box → click). Activation key polling. Full pipeline running on separate threads. This is the first version that does something observable.
-
-### Phase 5 — Tracker + action 2
-`ObjectTracker` with ID persistence, velocity estimation, ego-motion compensation. `ActionTwo` behavior module with smooth correction and predicted targeting. Humanized mouse movement. Full action state machine exercised.
-
-### Phase 6 — GUI
-Dear ImGui on a separate D3D11 device. Monitor selection, detection region config, profile/model selection. Live preview with bounding box overlay. Latency stats. All read-only from shared state.
-
-### Phase 7 — Polish
-Profile system with JSON configs. TensorRT engine caching with version-aware keys. RT-DETR as alternative model family. Additional game-specific behavior modules. Conflict resolution between simultaneous modules.

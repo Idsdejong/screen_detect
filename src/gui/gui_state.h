@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 
 namespace sd {
 
@@ -37,6 +38,9 @@ struct GuiState {
     GuiDetectionSnapshot       detection_snap; // action thread -> GUI thread (seq-lock)
     GuiStats                   stats;          // main loop -> GUI render
     std::atomic<bool>          preview_enabled{true};
+    // Set by GUI before Start; read by Application to switch active model.
+    // Written and read on the main thread only — no atomic needed.
+    std::string pending_model_name;
 };
 
 } // namespace sd

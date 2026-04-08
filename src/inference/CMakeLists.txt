@@ -2,6 +2,8 @@ add_library(sd_inference STATIC
     tensorrt_engine.cpp
     preprocessor.cu
     postprocessor.cpp
+    yolo26_postprocessor.cpp
+    rfdetr_postprocessor.cpp
     int8_calibrator.cpp
 )
 

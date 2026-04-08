@@ -27,6 +27,23 @@ static uint16_t parseVkName(const std::string& name) {
     return 0x06; // default
 }
 
+// Parse a preprocess block {"scale": ..., "mean": [...], "std": [...]}
+// into a ModelEntry's preprocess fields. Defaults remain if keys absent.
+static void parsePreprocess(const json& pp, ModelEntry& m) {
+    if (pp.contains("scale"))
+        m.preprocess_scale = pp["scale"].get<float>();
+    if (pp.contains("mean") && pp["mean"].is_array()) {
+        auto mn = pp["mean"];
+        for (int i = 0; i < 3 && i < static_cast<int>(mn.size()); ++i)
+            m.preprocess_mean[i] = mn[i].get<float>();
+    }
+    if (pp.contains("std") && pp["std"].is_array()) {
+        auto st = pp["std"];
+        for (int i = 0; i < 3 && i < static_cast<int>(st.size()); ++i)
+            m.preprocess_std[i] = st[i].get<float>();
+    }
+}
+
 std::string findDefaultProfile() {
     for (const char* base : {"profiles", "../profiles", "../../profiles"}) {
         if (!fs::is_directory(base)) continue;
@@ -71,24 +88,62 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
     if (j.contains("name"))
         out.profile_name = j["name"].get<std::string>();
 
-    // Inference
-    if (j.contains("model")) {
-        auto rel = j["model"].get<std::string>();
-        auto abs = fs::path(profile_path) / rel;
-        out.inference.onnx_path = fs::exists(abs) ? fs::canonical(abs).string() : abs.string();
+    // ── Model entries ─────────────────────────────────────────────────────────
+    if (j.contains("models") && j["models"].is_object()) {
+        // New schema: "models": { "yolo26": {...}, "rfdetr": {...} }
+        for (auto& [key, val] : j["models"].items()) {
+            ModelEntry m;
+            m.name = key;
+            m.arch = (key == "rfdetr") ? ModelArch::RFDETR : ModelArch::YOLO26;
+
+            if (val.contains("onnx_path")) {
+                auto rel = val["onnx_path"].get<std::string>();
+                auto abs = fs::path(profile_path) / rel;
+                m.onnx_path = fs::exists(abs) ? fs::canonical(abs).string() : abs.string();
+            }
+            if (val.contains("input_size") && val["input_size"].is_array()) {
+                m.model_width  = val["input_size"][0].get<int>();
+                m.model_height = val["input_size"][1].get<int>();
+            }
+            if (val.contains("confidence_threshold"))
+                m.confidence_threshold = val["confidence_threshold"].get<float>();
+            if (val.contains("max_detections"))
+                m.max_detections = val["max_detections"].get<int>();
+            if (val.contains("preprocess"))
+                parsePreprocess(val["preprocess"], m);
+
+            out.models.push_back(std::move(m));
+        }
+        out.active_model = j.value("active_model", out.models.front().name);
+
+    } else {
+        // Backward compat: old schema with top-level "model" / "model_input_size"
+        ModelEntry m;
+        m.name = "yolo26";
+        m.arch = ModelArch::YOLO26;
+
+        if (j.contains("model")) {
+            auto rel = j["model"].get<std::string>();
+            auto abs = fs::path(profile_path) / rel;
+            m.onnx_path = fs::exists(abs) ? fs::canonical(abs).string() : abs.string();
+        }
+        if (j.contains("model_input_size") && j["model_input_size"].is_array()) {
+            m.model_width  = j["model_input_size"][0].get<int>();
+            m.model_height = j["model_input_size"][1].get<int>();
+        }
+        // Legacy confidence threshold from postprocess block
+        if (j.contains("confidence_threshold"))
+            m.confidence_threshold = j["confidence_threshold"].get<float>();
+
+        out.models.push_back(std::move(m));
+        out.active_model = "yolo26";
     }
-    if (j.contains("model_input_size") && j["model_input_size"].is_array()) {
-        out.inference.model_width  = j["model_input_size"][0].get<int>();
-        out.inference.model_height = j["model_input_size"][1].get<int>();
-    }
-    if (j.contains("fp16"))
-        out.inference.fp16 = j["fp16"].get<bool>();
-    if (j.contains("int8"))
-        out.inference.int8 = j["int8"].get<bool>();
-    if (j.contains("workspace_mb"))
-        out.inference.workspace_mb = j["workspace_mb"].get<size_t>();
-    if (j.contains("use_cuda_graph"))
-        out.inference.use_cuda_graph = j["use_cuda_graph"].get<bool>();
+
+    // ── TRT engine settings ───────────────────────────────────────────────────
+    if (j.contains("fp16"))          out.inference.fp16          = j["fp16"].get<bool>();
+    if (j.contains("int8"))          out.inference.int8          = j["int8"].get<bool>();
+    if (j.contains("workspace_mb")) out.inference.workspace_mb  = j["workspace_mb"].get<size_t>();
+    if (j.contains("use_cuda_graph")) out.inference.use_cuda_graph = j["use_cuda_graph"].get<bool>();
     if (j.contains("calibration_images_dir")) {
         auto rel = j["calibration_images_dir"].get<std::string>();
         auto abs = fs::path(profile_path) / rel;
@@ -100,13 +155,7 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
         out.inference.calibration_cache = abs.string();
     }
 
-    // Postprocessor
-    if (j.contains("postprocessor"))
-        out.postprocess.type = j["postprocessor"].get<std::string>();
-    if (j.contains("use_gpu_nms"))
-        out.postprocess.use_gpu_nms = j["use_gpu_nms"].get<bool>();
-
-    // Detection region
+    // ── Capture region ────────────────────────────────────────────────────────
     if (j.contains("detection_region")) {
         auto& dr = j["detection_region"];
         if (dr.contains("width"))            out.capture.region_width     = dr["width"].get<uint32_t>();
@@ -116,15 +165,14 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
         if (dr.contains("y"))               out.capture.region_y = dr["y"].get<uint32_t>();
     }
 
-    // Behaviors list
+    // ── Behaviors ─────────────────────────────────────────────────────────────
     if (j.contains("behaviors") && j["behaviors"].is_array())
         out.active_behaviors = j["behaviors"].get<std::vector<std::string>>();
 
-    // Class names
     if (j.contains("class_names") && j["class_names"].is_array())
         out.class_names = j["class_names"].get<std::vector<std::string>>();
 
-    // Load per-behavior JSON configs
+    // ── Per-behavior JSON configs ─────────────────────────────────────────────
     auto tb_json_path = fs::path(profile_path) / "behaviors" / "action_1.json";
     if (fs::exists(tb_json_path)) {
         try {
@@ -139,16 +187,11 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
                 else
                     out.action_1.activation_key = v.get<uint16_t>();
             }
-            if (tb.contains("fire_delay_ms"))
-                out.action_1.fire_delay_ms = tb["fire_delay_ms"].get<float>();
-            if (tb.contains("fire_delay_jitter_ms"))
-                out.action_1.fire_jitter_ms = tb["fire_delay_jitter_ms"].get<float>();
-            if (tb.contains("click_duration_ms"))
-                out.action_1.click_duration_ms = tb["click_duration_ms"].get<float>();
-            if (tb.contains("click_jitter_ms"))
-                out.action_1.click_jitter_ms = tb["click_jitter_ms"].get<float>();
-            if (tb.contains("confidence_threshold"))
-                out.action_1.confidence_threshold = tb["confidence_threshold"].get<float>();
+            if (tb.contains("fire_delay_ms"))         out.action_1.fire_delay_ms = tb["fire_delay_ms"].get<float>();
+            if (tb.contains("fire_delay_jitter_ms"))  out.action_1.fire_jitter_ms = tb["fire_delay_jitter_ms"].get<float>();
+            if (tb.contains("click_duration_ms"))     out.action_1.click_duration_ms = tb["click_duration_ms"].get<float>();
+            if (tb.contains("click_jitter_ms"))       out.action_1.click_jitter_ms = tb["click_jitter_ms"].get<float>();
+            if (tb.contains("confidence_threshold"))  out.action_1.confidence_threshold = tb["confidence_threshold"].get<float>();
         } catch (const std::exception& e) {
             std::printf("[Config] Warning: failed to parse %s: %s\n",
                         tb_json_path.string().c_str(), e.what());
@@ -166,7 +209,6 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
         if (t.contains("velocity_ema_alpha")) out.tracker.velocity_ema_alpha = t["velocity_ema_alpha"].get<float>();
     }
 
-    // action 2 behavior config
     auto aa_json_path = fs::path(profile_path) / "behaviors" / "action_2.json";
     if (fs::exists(aa_json_path)) {
         try {
@@ -179,26 +221,20 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
                 out.action_2.activation_key = v.is_string()
                     ? parseVkName(v.get<std::string>()) : v.get<uint16_t>();
             }
-            if (aa.contains("sensitivity"))
-                out.action_2.sensitivity = aa["sensitivity"].get<float>();
-            if (aa.contains("smoothing"))
-                out.action_2.smoothing = aa["smoothing"].get<float>();
-            if (aa.contains("aim_point_y"))
-                out.action_2.aim_point_y = aa["aim_point_y"].get<float>();
-            if (aa.contains("max_delta_per_cycle"))
-                out.action_2.max_delta_per_cycle = aa["max_delta_per_cycle"].get<float>();
-            if (aa.contains("min_distance"))
-                out.action_2.min_distance = aa["min_distance"].get<float>();
-            if (aa.contains("confidence_threshold"))
-                out.action_2.confidence_threshold = aa["confidence_threshold"].get<float>();
+            if (aa.contains("sensitivity"))         out.action_2.sensitivity = aa["sensitivity"].get<float>();
+            if (aa.contains("smoothing"))            out.action_2.smoothing = aa["smoothing"].get<float>();
+            if (aa.contains("aim_point_y"))          out.action_2.aim_point_y = aa["aim_point_y"].get<float>();
+            if (aa.contains("max_delta_per_cycle"))  out.action_2.max_delta_per_cycle = aa["max_delta_per_cycle"].get<float>();
+            if (aa.contains("min_distance"))         out.action_2.min_distance = aa["min_distance"].get<float>();
+            if (aa.contains("confidence_threshold")) out.action_2.confidence_threshold = aa["confidence_threshold"].get<float>();
         } catch (const std::exception& e) {
             std::printf("[Config] Warning: failed to parse %s: %s\n",
                         aa_json_path.string().c_str(), e.what());
         }
     }
 
-    std::printf("[Config] Loaded profile: %s (%s)\n",
-                out.profile_name.c_str(), out.profile_path.c_str());
+    std::printf("[Config] Loaded profile: %s  active model: %s\n",
+                out.profile_name.c_str(), out.active_model.c_str());
     return true;
 }
 

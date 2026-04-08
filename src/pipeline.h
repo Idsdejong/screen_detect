@@ -3,6 +3,7 @@
 #include <thread>
 #include <atomic>
 #include <cstdint>
+#include <memory>
 
 #include "core/config.h"
 #include "core/shared_state.h"
@@ -12,7 +13,7 @@
 #include "capture/frame_buffer.h"
 #include "interop/d3d_cuda_interop.h"
 #include "inference/tensorrt_engine.h"
-#include "inference/postprocessor.h"
+#include "inference/ipostprocessor.h"
 #include "tracker/object_tracker.h"
 #include "action/action_controller.h"
 #include "action/sendinput_backend.h"
@@ -48,16 +49,17 @@ private:
     void inferenceLoop();
     void actionLoop();
 
-    AppConfig config_;
+    AppConfig   config_;
+    ModelEntry  active_model_entry_;  // snapshot of active model at init time
 
     DxgiCapture       capture_;
     FrameBuffer       frame_buffer_;
     D3DCudaInterop    interop_;
     TensorrtEngine    engine_;
-    Postprocessor     postprocessor_;
+    std::unique_ptr<IPostprocessor> postprocessor_;
     ObjectTracker     tracker_;
     SendInputBackend  send_backend_;
-    ActionOne        action_1_;
+    ActionOne         action_1_;
     ActionTwo         action_2_;
     ActionController  controller_;
 
@@ -67,7 +69,7 @@ private:
     CoordinateTransform transform_{};
     float*              d_input_ = nullptr;
     bool                tracker_enabled_ = false;
-    ID3D11DeviceContext* d3d_context_ = nullptr;  // for capture-thread preview gen
+    ID3D11DeviceContext* d3d_context_ = nullptr;
 
     std::thread capture_thread_;
     std::thread inference_thread_;
