@@ -1,0 +1,9 @@
+{
+    "activation_key": 79,
+    "aim_point_y": 0.25,
+    "confidence_threshold": 0.4,
+    "max_delta_per_cycle": 40.0,
+    "min_distance": 3.0,
+    "sensitivity": 0.8,
+    "smoothing": 0.2
+}

@@ -1,6 +1,6 @@
 {
     "name": "Example",
-    "model": "models/yolov8n.onnx",
+    "model": "models/minecraft_n_epo100bat16.onnx",
     "model_input_size": [640, 640],
     "postprocessor": "yolov8",
     "fp16": true,
@@ -13,8 +13,13 @@
         "center_on_screen": true
     },
     "tracker": {
-        "enabled": false
+        "enabled": true,
+        "max_lost_frames": 5,
+        "history_length": 10,
+        "iou_threshold": 0.3,
+        "mouse_sensitivity": 3.5,
+        "velocity_ema_alpha": 0.3
     },
-    "behaviors": ["trigger_bot"],
+    "behaviors": ["action_1", "action_2"],
     "class_names": ["target"]
 }

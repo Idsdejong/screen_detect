@@ -1,6 +1,8 @@
 #include "application.h"
 
+#include <memory>
+
 int main() {
-    sd::Application app;
-    return app.run();
+    auto app = std::make_unique<sd::Application>();
+    return app->run();
 }

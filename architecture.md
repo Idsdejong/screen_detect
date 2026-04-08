@@ -2,7 +2,7 @@
 
 ## 1. What This Is
 
-A real-time screen capture and object recognition framework for games. It captures a region of the screen, runs inference on the GPU, tracks detected objects across frames, and executes configurable actions (aim assist, trigger bot, game-specific bots). The entire hot path — from pixel capture to detection result — stays on the GPU with zero CPU-GPU copies.
+A real-time screen capture and object recognition framework for games. It captures a region of the screen, runs inference on the GPU, tracks detected objects across frames, and executes configurable actions (action 2, action 1, game-specific bots). The entire hot path — from pixel capture to detection result — stays on the GPU with zero CPU-GPU copies.
 
 ## 2. Hardware & Constraints
 
@@ -237,17 +237,17 @@ When multiple behavior modules are active simultaneously, the action controller 
 3. For mouse click: among all intents with `mouse_click != NONE`, the highest `mouse_click_priority` wins.
 4. For key press: among all intents with `key_press != 0`, the highest `key_press_priority` wins.
 
-This means different modules can own different channels in the same cycle. Aim assist can control mouse movement while trigger bot controls mouse click. If two modules compete for the same channel, the higher priority wins with no blending.
+This means different modules can own different channels in the same cycle. action 2 can control mouse movement while action 1 controls mouse click. If two modules compete for the same channel, the higher priority wins with no blending.
 
 Priority values are `float` and can change per cycle. A module that is "locked on" to a target might raise its priority dynamically. The resolution is deterministic: in case of exact tie, the module registered first wins (registration order is defined in the game profile).
 
 ### 7.5 Behavior Module Descriptions
 
-**Aim Assist**: Continuous smooth correction toward a predicted target position. Not a snap aimbot. Target selection is game-specific (closest to crosshair, highest threat class, specific class priority). The aim point within the bounding box is configurable per game — for an FPS, typically the top 20–30% of the box (head region), offset based on the game's character model proportions. Uses tracker predictions compensated for total pipeline latency. Outputs a mouse delta that is proportional to distance (stronger far, gentle close), smoothed over time, and only active while the activation key is held.
+**action 2**: Continuous smooth correction toward a predicted target position. Not a snap action2. Target selection is game-specific (closest to crosshair, highest threat class, specific class priority). The aim point within the bounding box is configurable per game — for an FPS, typically the top 20–30% of the box (head region), offset based on the game's character model proportions. Uses tracker predictions compensated for total pipeline latency. Outputs a mouse delta that is proportional to distance (stronger far, gentle close), smoothed over time, and only active while the activation key is held.
 
-**Trigger Bot**: Fires when the crosshair is within a valid hit region of a detected object. Smart logic: estimates actual character silhouette within the bounding box (game-specific, e.g. a standing humanoid fills ~60–70% of box width), compensates for inference latency by estimating where the crosshair is *now* based on input history, adjusts the valid region based on target velocity × inference time, and adds configurable fire delay with randomization. Only active while the activation key is held.
+**action 1**: Fires when the crosshair is within a valid hit region of a detected object. Smart logic: estimates actual character silhouette within the bounding box (game-specific, e.g. a standing humanoid fills ~60–70% of box width), compensates for inference latency by estimating where the crosshair is *now* based on input history, adjusts the valid region based on target velocity × inference time, and adds configurable fire delay with randomization. Only active while the activation key is held.
 
-**Game-Specific Bots**: Each game gets its own module with entirely custom logic. Flappy Bird: detect pipe gaps and bird position, compute click timing from trajectory prediction. Minesweeper: detect cell states, run constraint solver, click safe cells. These modules consume the same `WorldSnapshot` but their internal logic has nothing in common with aim assist or trigger bot.
+**Game-Specific Bots**: Each game gets its own module with entirely custom logic. Flappy Bird: detect pipe gaps and bird position, compute click timing from trajectory prediction. Minesweeper: detect cell states, run constraint solver, click safe cells. These modules consume the same `WorldSnapshot` but their internal logic has nothing in common with action 2 or action 1.
 
 ### 7.6 Tracker: Ego-Motion Compensation
 
@@ -255,7 +255,7 @@ During ACTING, the camera is rotating because we are moving the mouse. Observed 
 
 The action controller knows exactly how much mouse delta it is applying each cycle. This delta maps approximately to camera rotation, which maps to a pixel-space shift of all objects. The tracker subtracts the expected camera-induced shift from observed target displacement before updating velocity estimates.
 
-The mapping from mouse delta to screen-space pixel shift depends on the game's mouse sensitivity setting. The game profile includes a `mouse_sensitivity` parameter (pixels of screen shift per unit of raw mouse delta). This does not need to be exact — even an approximate correction eliminates most of the ego-motion error. The user can calibrate it by moving the mouse a known amount and observing the screen shift, or by trial and error with the aim assist active.
+The mapping from mouse delta to screen-space pixel shift depends on the game's mouse sensitivity setting. The game profile includes a `mouse_sensitivity` parameter (pixels of screen shift per unit of raw mouse delta). This does not need to be exact — even an approximate correction eliminates most of the ego-motion error. The user can calibrate it by moving the mouse a known amount and observing the screen shift, or by trial and error with the action 2 active.
 
 When action state is ACTING or COOLDOWN:
 - The tracker continues updating with ego-motion-compensated observations if new detections arrive.
@@ -414,7 +414,7 @@ Applied by the action controller between the behavior module's intent and the in
 - **Micro-overshoot**: With configurable probability, the path overshoots the target by a small amount, then corrects. Overshoot distance is proportional to movement magnitude.
 - **Timing jitter**: The intervals between input events vary slightly (±0.5ms) to avoid perfectly regular spacing.
 
-Humanization intensity is configurable per behavior module. Aim assist uses moderate humanization (smooth but not robotic). A game bot that doesn't need to look human can disable it entirely.
+Humanization intensity is configurable per behavior module. action 2 uses moderate humanization (smooth but not robotic). A game bot that doesn't need to look human can disable it entirely.
 
 ### 11.3 Anti-Cheat Considerations
 
@@ -465,8 +465,8 @@ profiles/
 ├── minecraft/
 │   ├── profile.json
 │   ├── behaviors/
-│   │   ├── aim_assist.json
-│   │   └── trigger_bot.json
+│   │   ├── action_2.json
+│   │   └── action_1.json
 │   └── models/
 │       ├── mobs.onnx
 │       └── mobs_abc123_RTX3070_86_10.2.engine  (auto-generated cache)
@@ -497,7 +497,7 @@ profiles/
         "history_length": 10,
         "mouse_sensitivity": 3.5
     },
-    "behaviors": ["aim_assist", "trigger_bot"],
+    "behaviors": ["action_2", "action_1"],
     "class_names": ["zombie", "skeleton", "creeper", "spider", "player"]
 }
 ```
@@ -576,8 +576,8 @@ screen-detect/
 │   │   ├── sendinput_backend.h/.cpp // Windows SendInput implementation.
 │   │   └── behaviors/
 │   │       ├── behavior.h           // Base behavior module interface.
-│   │       ├── aim_assist.h/.cpp
-│   │       ├── trigger_bot.h/.cpp
+│   │       ├── action_2.h/.cpp
+│   │       ├── action_1.h/.cpp
 │   │       └── flappy_bot.h/.cpp    // Example game-specific bot.
 │   ├── core/
 │   │   ├── triple_buffer.h          // Lock-free triple buffer template (§6).
@@ -594,7 +594,7 @@ screen-detect/
 │   └── example/
 │       ├── profile.json
 │       ├── behaviors/
-│       │   └── trigger_bot.json
+│       │   └── action_1.json
 │       └── models/
 │           └── model.onnx
 └── tests/
@@ -619,11 +619,11 @@ CMakeLists.txt with CUDA, TensorRT, D3D11/DXGI all linking. `FindTensorRT.cmake`
 ### Phase 3 — Inference Pipeline
 `Preprocessor` CUDA kernel (§8). `TensorrtEngine` class with ONNX→engine building, caching, and inference. `Postprocessor` with YOLOv8 box decoding. `CoordinateTransform`. End-to-end: capture frame → preprocess → infer → print detections in screen coordinates.
 
-### Phase 4 — Trigger Bot (End-to-End Proof)
-`TripleBuffer<T>` template. `SharedState`. `ActionController` with four-state machine. `SendInputBackend`. `TriggerBot` behavior module (simple: crosshair in box → click). Activation key polling. Full pipeline running on separate threads. This is the first version that does something observable.
+### Phase 4 — action 1 (End-to-End Proof)
+`TripleBuffer<T>` template. `SharedState`. `ActionController` with four-state machine. `SendInputBackend`. `ActionOne` behavior module (simple: crosshair in box → click). Activation key polling. Full pipeline running on separate threads. This is the first version that does something observable.
 
-### Phase 5 — Tracker + Aim Assist
-`ObjectTracker` with ID persistence, velocity estimation, ego-motion compensation. `AimAssist` behavior module with smooth correction and predicted targeting. Humanized mouse movement. Full action state machine exercised.
+### Phase 5 — Tracker + action 2
+`ObjectTracker` with ID persistence, velocity estimation, ego-motion compensation. `ActionTwo` behavior module with smooth correction and predicted targeting. Humanized mouse movement. Full action state machine exercised.
 
 ### Phase 6 — GUI
 Dear ImGui on a separate D3D11 device. Monitor selection, detection region config, profile/model selection. Live preview with bounding box overlay. Latency stats. All read-only from shared state.

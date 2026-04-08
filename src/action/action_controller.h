@@ -11,6 +11,8 @@
 
 namespace sd {
 
+struct GuiState;
+
 class ActionController {
 public:
     struct Config {
@@ -21,6 +23,7 @@ public:
 
     void init(const Config& config, InputBackend* backend);
     void addBehavior(Behavior* b) { behaviors_.push_back(b); }
+    void setGuiState(GuiState* gs) { gui_state_ = gs; }
 
     // Called every cycle from the action thread.
     void update(SharedState& shared);
@@ -50,9 +53,12 @@ private:
 
     // Latest data
     DetectionResult latest_dets_{};
+    TrackerResult   latest_tracker_{};
     InputState      input_{};
 
     std::atomic<int> trigger_count_{0};
+
+    GuiState* gui_state_ = nullptr;
 };
 
 } // namespace sd

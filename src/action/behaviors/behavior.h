@@ -18,12 +18,15 @@ struct InputState {
 struct WorldSnapshot {
     const Detection* detections     = nullptr;
     int              detection_count = 0;
+    const TrackedObject* tracked_objects = nullptr;
+    int              tracked_count   = 0;
     InputState       input;
     ActionState      action_state   = ActionState::IDLE;
 
     struct {
         double inference_latency_ms;
         double frame_age_ms;
+        double action_latency_ms;
     } timing{};
 
     struct {

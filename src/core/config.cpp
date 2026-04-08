@@ -125,7 +125,7 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
         out.class_names = j["class_names"].get<std::vector<std::string>>();
 
     // Load per-behavior JSON configs
-    auto tb_json_path = fs::path(profile_path) / "behaviors" / "trigger_bot.json";
+    auto tb_json_path = fs::path(profile_path) / "behaviors" / "action_1.json";
     if (fs::exists(tb_json_path)) {
         try {
             json tb;
@@ -135,23 +135,65 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
             if (tb.contains("activation_key")) {
                 auto& v = tb["activation_key"];
                 if (v.is_string())
-                    out.trigger_bot.activation_key = parseVkName(v.get<std::string>());
+                    out.action_1.activation_key = parseVkName(v.get<std::string>());
                 else
-                    out.trigger_bot.activation_key = v.get<uint16_t>();
+                    out.action_1.activation_key = v.get<uint16_t>();
             }
             if (tb.contains("fire_delay_ms"))
-                out.trigger_bot.fire_delay_ms = tb["fire_delay_ms"].get<float>();
+                out.action_1.fire_delay_ms = tb["fire_delay_ms"].get<float>();
             if (tb.contains("fire_delay_jitter_ms"))
-                out.trigger_bot.fire_jitter_ms = tb["fire_delay_jitter_ms"].get<float>();
+                out.action_1.fire_jitter_ms = tb["fire_delay_jitter_ms"].get<float>();
             if (tb.contains("click_duration_ms"))
-                out.trigger_bot.click_duration_ms = tb["click_duration_ms"].get<float>();
+                out.action_1.click_duration_ms = tb["click_duration_ms"].get<float>();
             if (tb.contains("click_jitter_ms"))
-                out.trigger_bot.click_jitter_ms = tb["click_jitter_ms"].get<float>();
+                out.action_1.click_jitter_ms = tb["click_jitter_ms"].get<float>();
             if (tb.contains("confidence_threshold"))
-                out.trigger_bot.confidence_threshold = tb["confidence_threshold"].get<float>();
+                out.action_1.confidence_threshold = tb["confidence_threshold"].get<float>();
         } catch (const std::exception& e) {
             std::printf("[Config] Warning: failed to parse %s: %s\n",
                         tb_json_path.string().c_str(), e.what());
+        }
+    }
+
+    // Tracker config
+    if (j.contains("tracker")) {
+        auto& t = j["tracker"];
+        if (t.contains("enabled"))            out.tracker.enabled = t["enabled"].get<bool>();
+        if (t.contains("max_lost_frames"))    out.tracker.max_lost_frames = t["max_lost_frames"].get<int>();
+        if (t.contains("history_length"))     out.tracker.history_length = t["history_length"].get<int>();
+        if (t.contains("iou_threshold"))      out.tracker.iou_threshold = t["iou_threshold"].get<float>();
+        if (t.contains("mouse_sensitivity"))  out.tracker.mouse_sensitivity = t["mouse_sensitivity"].get<float>();
+        if (t.contains("velocity_ema_alpha")) out.tracker.velocity_ema_alpha = t["velocity_ema_alpha"].get<float>();
+    }
+
+    // action 2 behavior config
+    auto aa_json_path = fs::path(profile_path) / "behaviors" / "action_2.json";
+    if (fs::exists(aa_json_path)) {
+        try {
+            json aa;
+            std::ifstream f(aa_json_path);
+            f >> aa;
+
+            if (aa.contains("activation_key")) {
+                auto& v = aa["activation_key"];
+                out.action_2.activation_key = v.is_string()
+                    ? parseVkName(v.get<std::string>()) : v.get<uint16_t>();
+            }
+            if (aa.contains("sensitivity"))
+                out.action_2.sensitivity = aa["sensitivity"].get<float>();
+            if (aa.contains("smoothing"))
+                out.action_2.smoothing = aa["smoothing"].get<float>();
+            if (aa.contains("aim_point_y"))
+                out.action_2.aim_point_y = aa["aim_point_y"].get<float>();
+            if (aa.contains("max_delta_per_cycle"))
+                out.action_2.max_delta_per_cycle = aa["max_delta_per_cycle"].get<float>();
+            if (aa.contains("min_distance"))
+                out.action_2.min_distance = aa["min_distance"].get<float>();
+            if (aa.contains("confidence_threshold"))
+                out.action_2.confidence_threshold = aa["confidence_threshold"].get<float>();
+        } catch (const std::exception& e) {
+            std::printf("[Config] Warning: failed to parse %s: %s\n",
+                        aa_json_path.string().c_str(), e.what());
         }
     }
 

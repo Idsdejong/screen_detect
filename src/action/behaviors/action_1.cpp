@@ -1,4 +1,4 @@
-#include "action/behaviors/trigger_bot.h"
+#include "action/behaviors/action_1.h"
 #include <cstdlib>
 
 namespace sd {
@@ -7,7 +7,7 @@ static float randFloat() {
     return static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
 }
 
-ActionIntent TriggerBot::update(const WorldSnapshot& snapshot) {
+ActionIntent ActionOne::update(const WorldSnapshot& snapshot) {
     ActionIntent intent{};
 
     // Only fire in IDLE with activation key held

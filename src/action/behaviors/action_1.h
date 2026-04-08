@@ -6,7 +6,7 @@
 
 namespace sd {
 
-class TriggerBot : public Behavior {
+class ActionOne : public Behavior {
 public:
     struct Config {
         uint16_t activation_key       = 0x06;  // VK_XBUTTON2 (mouse 5)

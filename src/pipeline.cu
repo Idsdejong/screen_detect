@@ -18,6 +18,7 @@ namespace sd {
 
 bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     config_ = config;
+    d3d_context_ = device.context();
 
     if (!capture_.init(device.device(), config_.capture.display_index))
         return false;
@@ -31,6 +32,10 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
         region_ = CaptureRegion::centered(desktop_w, desktop_h, reg_w, reg_h);
     else
         region_ = { config_.capture.region_x, config_.capture.region_y, reg_w, reg_h };
+
+    // Write back computed region origin so GUI overlay math uses the actual values
+    config_.capture.region_x = region_.x;
+    config_.capture.region_y = region_.y;
 
     if (!frame_buffer_.init(device.device(), reg_w, reg_h))
         return false;
@@ -77,14 +82,45 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     pp_cfg.use_gpu_nms          = config_.postprocess.use_gpu_nms;
     postprocessor_.init(pp_cfg, transform_);
 
-    TriggerBot::Config tb_cfg;
-    tb_cfg.activation_key       = config_.trigger_bot.activation_key;
-    tb_cfg.fire_delay_ms        = config_.trigger_bot.fire_delay_ms;
-    tb_cfg.fire_jitter_ms       = config_.trigger_bot.fire_jitter_ms;
-    tb_cfg.click_duration_ms    = config_.trigger_bot.click_duration_ms;
-    tb_cfg.click_jitter_ms      = config_.trigger_bot.click_jitter_ms;
-    tb_cfg.confidence_threshold = config_.trigger_bot.confidence_threshold;
-    trigger_bot_.init(tb_cfg);
+    // Tracker
+    tracker_enabled_ = config_.tracker.enabled;
+    if (tracker_enabled_) {
+        ObjectTracker::Config tk_cfg;
+        tk_cfg.max_lost_frames    = config_.tracker.max_lost_frames;
+        tk_cfg.history_length     = config_.tracker.history_length;
+        tk_cfg.iou_threshold      = config_.tracker.iou_threshold;
+        tk_cfg.mouse_sensitivity  = config_.tracker.mouse_sensitivity;
+        tk_cfg.velocity_ema_alpha = config_.tracker.velocity_ema_alpha;
+        tracker_.init(tk_cfg);
+    }
+
+    // Behaviors — register based on active_behaviors config
+    const auto& behaviors = config_.active_behaviors;
+
+    bool action_1_active = std::find(behaviors.begin(), behaviors.end(), "action_1") != behaviors.end();
+    if (action_1_active) {
+        ActionOne::Config tb_cfg;
+        tb_cfg.activation_key       = config_.action_1.activation_key;
+        tb_cfg.fire_delay_ms        = config_.action_1.fire_delay_ms;
+        tb_cfg.fire_jitter_ms       = config_.action_1.fire_jitter_ms;
+        tb_cfg.click_duration_ms    = config_.action_1.click_duration_ms;
+        tb_cfg.click_jitter_ms      = config_.action_1.click_jitter_ms;
+        tb_cfg.confidence_threshold = config_.action_1.confidence_threshold;
+        action_1_.init(tb_cfg);
+    }
+
+    bool action_2_active = std::find(behaviors.begin(), behaviors.end(), "action_2") != behaviors.end();
+    if (action_2_active) {
+        ActionTwo::Config aa_cfg;
+        aa_cfg.activation_key       = config_.action_2.activation_key;
+        aa_cfg.sensitivity          = config_.action_2.sensitivity;
+        aa_cfg.smoothing            = config_.action_2.smoothing;
+        aa_cfg.aim_point_y          = config_.action_2.aim_point_y;
+        aa_cfg.max_delta_per_cycle  = config_.action_2.max_delta_per_cycle;
+        aa_cfg.min_distance         = config_.action_2.min_distance;
+        aa_cfg.confidence_threshold = config_.action_2.confidence_threshold;
+        action_2_.init(aa_cfg);
+    }
 
     ActionController::Config ac_cfg;
     ac_cfg.screen_width  = static_cast<int>(desktop_w);
@@ -95,12 +131,24 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     ac_cfg.region_h      = static_cast<int>(reg_h);
     ac_cfg.dry_run       = config_.action.dry_run;
     controller_.init(ac_cfg, &send_backend_);
-    controller_.addBehavior(&trigger_bot_);
+    if (gui_state_) controller_.setGuiState(gui_state_);
+    if (action_1_active) controller_.addBehavior(&action_1_);
+    if (action_2_active)  controller_.addBehavior(&action_2_);
+
+    // Preview staging texture for GUI
+    if (gui_state_) {
+        frame_buffer_.initPreview(device.device(), reg_w, reg_h);
+    }
 
     std::printf("\n[Config] Region: %ux%u centered  Activation: 0x%02X  Mode: %s\n",
                 reg_w, reg_h,
-                config_.trigger_bot.activation_key,
+                config_.action_1.activation_key,
                 config_.action.dry_run ? "DRY-RUN" : "LIVE");
+    if (tracker_enabled_)
+        std::printf("[Config] Tracker: ON  Sensitivity: %.1f\n", config_.tracker.mouse_sensitivity);
+    std::printf("[Config] Behaviors:");
+    for (const auto& b : behaviors) std::printf(" %s", b.c_str());
+    std::printf("\n");
 
     return true;
 }
@@ -132,6 +180,16 @@ void Pipeline::captureLoop() {
         meta.width  = config_.capture.region_width;
         meta.height = config_.capture.region_height;
         capture_.releaseFrame();
+
+        // Generate preview for GUI (capture thread, ~0.3ms, ample slack)
+        if (gui_state_ && gui_state_->preview_enabled.load(std::memory_order_relaxed)) {
+            auto& pf = gui_state_->preview.writeBuffer();
+            if (frame_buffer_.generatePreview(d3d_context_, pf)) {
+                pf.frame_qpc = meta.qpc_timestamp;
+                gui_state_->preview.publish();
+            }
+        }
+
         frame_buffer_.publish();
         capture_count_.fetch_add(1, std::memory_order_relaxed);
     }
@@ -184,6 +242,22 @@ void Pipeline::inferenceLoop() {
         result.frame_qpc    = meta.qpc_timestamp;
         result.inference_ms = infer_ms;
         shared_.detections.publish();
+
+        // Tracker update (on inference thread, after postprocessing)
+        if (tracker_enabled_) {
+            float ego_dx = 0, ego_dy = 0;
+            shared_.mouse_delta.consumeAndReset(ego_dx, ego_dy);
+            auto act_state = static_cast<ActionState>(
+                shared_.current_action_state.load(std::memory_order_relaxed));
+
+            tracker_.update(result.detections, result.count, meta.qpc_timestamp,
+                            ego_dx, ego_dy, act_state);
+
+            auto& tr = shared_.tracker.writeBuffer();
+            tracker_.fillResult(tr, infer_ms, 1.0);
+            tr.frame_qpc = meta.qpc_timestamp;
+            shared_.tracker.publish();
+        }
 
         infer_count_.fetch_add(1, std::memory_order_relaxed);
         last_infer_ms_.store(infer_ms, std::memory_order_relaxed);

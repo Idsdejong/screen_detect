@@ -1,8 +1,8 @@
 add_library(sd_action STATIC
     action_controller.cpp
     sendinput_backend.cpp
-    behaviors/aim_assist.cpp
-    behaviors/trigger_bot.cpp
+    behaviors/action_2.cpp
+    behaviors/action_1.cpp
     behaviors/flappy_bot.cpp
 )
 

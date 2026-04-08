@@ -7,14 +7,17 @@
 #include "core/config.h"
 #include "core/shared_state.h"
 #include "core/coordinate_transform.h"
+#include "gui/gui_state.h"
 #include "capture/dxgi_capture.h"
 #include "capture/frame_buffer.h"
 #include "interop/d3d_cuda_interop.h"
 #include "inference/tensorrt_engine.h"
 #include "inference/postprocessor.h"
+#include "tracker/object_tracker.h"
 #include "action/action_controller.h"
 #include "action/sendinput_backend.h"
-#include "action/behaviors/trigger_bot.h"
+#include "action/behaviors/action_1.h"
+#include "action/behaviors/action_2.h"
 
 namespace sd {
 
@@ -33,6 +36,13 @@ public:
     ActionState currentActionState() const { return controller_.currentState(); }
     int triggerCount() const { return controller_.triggerCount(); }
 
+    void setGuiState(GuiState* gs) { gui_state_ = gs; }
+    const CaptureRegion& region() const { return region_; }
+    uint32_t captureCount() const { return capture_count_.load(std::memory_order_relaxed); }
+    uint32_t inferCount()   const { return infer_count_.load(std::memory_order_relaxed); }
+    float    lastInferMs()  const { return static_cast<float>(last_infer_ms_.load(std::memory_order_relaxed)); }
+    int      lastDetCount() const { return last_det_count_.load(std::memory_order_relaxed); }
+
 private:
     void captureLoop();
     void inferenceLoop();
@@ -45,8 +55,10 @@ private:
     D3DCudaInterop    interop_;
     TensorrtEngine    engine_;
     Postprocessor     postprocessor_;
+    ObjectTracker     tracker_;
     SendInputBackend  send_backend_;
-    TriggerBot        trigger_bot_;
+    ActionOne        action_1_;
+    ActionTwo         action_2_;
     ActionController  controller_;
 
     SharedState shared_;
@@ -54,6 +66,8 @@ private:
     CaptureRegion       region_{};
     CoordinateTransform transform_{};
     float*              d_input_ = nullptr;
+    bool                tracker_enabled_ = false;
+    ID3D11DeviceContext* d3d_context_ = nullptr;  // for capture-thread preview gen
 
     std::thread capture_thread_;
     std::thread inference_thread_;
@@ -63,6 +77,8 @@ private:
     std::atomic<uint32_t> infer_count_{0};
     std::atomic<double>   last_infer_ms_{0};
     std::atomic<int>      last_det_count_{0};
+
+    GuiState* gui_state_ = nullptr;
 };
 
 } // namespace sd

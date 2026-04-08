@@ -8,6 +8,8 @@
 
 namespace sd {
 
+struct PreviewFrame;
+
 struct FrameMetadata {
     int64_t  qpc_timestamp = 0;
     uint32_t width         = 0;
@@ -45,10 +47,20 @@ public:
     // Direct texture access by slot index (for CUDA registration at startup).
     ID3D11Texture2D* texture(int index) const { return textures_[index]; }
 
+    // --- Preview (GUI) ---
+    bool initPreview(ID3D11Device* device, uint32_t width, uint32_t height);
+    void shutdownPreview();
+    bool generatePreview(ID3D11DeviceContext* ctx, PreviewFrame& out);
+
 private:
     ID3D11Texture2D*        textures_[BUFFER_COUNT] = {};
     TripleBuffer<FrameMetadata> buffer_;
     uint32_t                sequence_counter_ = 0;
+
+    // Staging texture for CPU readback (GUI preview)
+    ID3D11Texture2D* staging_tex_ = nullptr;
+    uint32_t         src_width_   = 0;
+    uint32_t         src_height_  = 0;
 };
 
 } // namespace sd
