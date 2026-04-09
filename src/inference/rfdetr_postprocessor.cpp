@@ -36,17 +36,17 @@ std::vector<Detection> RfDetrPostprocessor::process(
     std::vector<Detection> dets;
     dets.reserve(n);
 
+    const int fg = nc - 1;  // foreground class count (last logit is background/no-object)
+
     for (int i = 0; i < n; ++i) {
-        // Softmax over class logits to get per-class probability
+        // Sigmoid per-class (RF-DETR uses sigmoid focal loss, not softmax).
+        // Pick the highest-scoring foreground class, ignoring background at index nc-1.
         const float* logits = labels_ptr + i * nc;
-        float max_l = *std::max_element(logits, logits + nc);
-        float sum   = 0.f;
-        for (int c = 0; c < nc; ++c) sum += std::expf(logits[c] - max_l);
 
         int   best_c = 0;
         float best_p = 0.f;
-        for (int c = 0; c < nc; ++c) {
-            float p = std::expf(logits[c] - max_l) / sum;
+        for (int c = 0; c < fg; ++c) {
+            float p = 1.f / (1.f + std::expf(-logits[c]));
             if (p > best_p) { best_p = p; best_c = c; }
         }
 

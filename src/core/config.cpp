@@ -111,6 +111,8 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
                 m.max_detections = val["max_detections"].get<int>();
             if (val.contains("preprocess"))
                 parsePreprocess(val["preprocess"], m);
+            if (val.contains("use_cuda_graph"))
+                m.use_cuda_graph = val["use_cuda_graph"].get<bool>();
 
             out.models.push_back(std::move(m));
         }
@@ -143,7 +145,13 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
     if (j.contains("fp16"))          out.inference.fp16          = j["fp16"].get<bool>();
     if (j.contains("int8"))          out.inference.int8          = j["int8"].get<bool>();
     if (j.contains("workspace_mb")) out.inference.workspace_mb  = j["workspace_mb"].get<size_t>();
-    if (j.contains("use_cuda_graph")) out.inference.use_cuda_graph = j["use_cuda_graph"].get<bool>();
+    // Global use_cuda_graph applies as default to any model that doesn't override it.
+    if (j.contains("use_cuda_graph")) {
+        bool global_cg = j["use_cuda_graph"].get<bool>();
+        for (auto& m : out.models)
+            if (!j["models"].contains(m.name) || !j["models"][m.name].contains("use_cuda_graph"))
+                m.use_cuda_graph = global_cg;
+    }
     if (j.contains("calibration_images_dir")) {
         auto rel = j["calibration_images_dir"].get<std::string>();
         auto abs = fs::path(profile_path) / rel;

@@ -21,6 +21,7 @@ struct ModelEntry {
     float preprocess_mean[3]  = {};              // {0,0,0} for YOLO; ImageNet for RF-DETR
     float preprocess_std[3]   = {1.f, 1.f, 1.f};
     float preprocess_scale    = 1.f / 255.f;
+    bool  use_cuda_graph      = true;
 };
 
 struct AppConfig {
@@ -43,7 +44,6 @@ struct AppConfig {
         bool   int8          = false;
         std::string calibration_images_dir;
         std::string calibration_cache;
-        bool   use_cuda_graph = true;
     } inference;
 
     struct Action {

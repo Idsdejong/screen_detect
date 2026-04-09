@@ -3,7 +3,7 @@
     "active_model": "yolo26",
     "models": {
         "yolo26": {
-            "onnx_path": "models/minecraft_n_epo100bat16.onnx",
+            "onnx_path": "models/yolo26_640.onnx",
             "input_size": [640, 640],
             "confidence_threshold": 0.25,
             "max_detections": 100,
@@ -14,10 +14,11 @@
             }
         },
         "rfdetr": {
-            "onnx_path": "models/rfdetr_s_560.onnx",
-            "input_size": [560, 560],
+            "onnx_path": "models/rfdetr_small_512.onnx",
+            "input_size": [512, 512],
             "confidence_threshold": 0.30,
             "max_detections": 100,
+            "use_cuda_graph": false,
             "preprocess": {
                 "scale": 0.003922,
                 "mean": [0.485, 0.456, 0.406],

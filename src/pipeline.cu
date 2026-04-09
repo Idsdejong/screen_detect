@@ -227,7 +227,7 @@ void Pipeline::inferenceLoop() {
         );
         interop_.unmap(idx, stream);
 
-        if (config_.inference.use_cuda_graph)
+        if (me.use_cuda_graph)
             engine_.inferWithGraph(d_input_, stream);
         else
             engine_.infer(d_input_, stream);

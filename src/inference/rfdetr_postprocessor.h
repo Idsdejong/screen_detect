@@ -7,7 +7,7 @@ namespace sd {
 // Decodes RF-DETR TRT output.
 // Expected output tensors:
 //   "dets"    shape [1, 300, 4]   float32 — normalized cxcywh in [0,1]
-//   "labels"  shape [1, 300, nc]  float32 — raw class logits (softmax applied here)
+//   "labels"  shape [1, 300, nc]  float32 — raw class logits (sigmoid applied here)
 // No NMS required — DETR uses bipartite matching during training.
 class RfDetrPostprocessor : public IPostprocessor {
 public:
@@ -21,8 +21,8 @@ public:
 private:
     float               conf_thresh_{0.25f};
     int                 max_det_{100};
-    int                 model_w_{560};
-    int                 model_h_{560};
+    int                 model_w_{512};
+    int                 model_h_{512};
     CoordinateTransform transform_{};
 };
 

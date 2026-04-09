@@ -78,6 +78,7 @@ cmake-build-*/
 # models (large, not tracked)
 *.onnx
 *.pth
+*.pt
 
 data/
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import os
 from pathlib import Path
 
 _ROOT      = Path(__file__).resolve().parent.parent
@@ -10,6 +11,7 @@ BATCH      = 4       # RTX 3070 8 GB: 4 for base, 2 for large
 GRAD_ACCUM = 4       # effective batch = BATCH * GRAD_ACCUM
 LR         = 1e-4
 OUTPUT_DIR = "runs/rfdetr"
+RESOLUTION = 512     # must be divisible by 16 (patch size); small default
 RESUME     = None    # path to .pth checkpoint to resume from, or None
 
 
@@ -21,11 +23,11 @@ def main():
     else:
         from rfdetr import RFDETRBase as RFDETR
 
-    print(f"[train_rfdetr] RF-DETR-{VARIANT.capitalize()}  epochs={EPOCHS}  "
+    print(f"[train_rfdetr] RF-DETR-{VARIANT.capitalize()}  resolution={RESOLUTION}  epochs={EPOCHS}  "
           f"batch={BATCH}  grad_accum={GRAD_ACCUM}  (effective={BATCH * GRAD_ACCUM})")
     print(f"  Dataset: {DATA}")
 
-    model = RFDETR(pretrain_weights=RESUME)
+    model = RFDETR(resolution=RESOLUTION, pretrain_weights=RESUME)
     model.train(
         dataset_dir=str(DATA),
         epochs=EPOCHS,
