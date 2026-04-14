@@ -15,7 +15,7 @@ import onnx
 
 _ROOT   = pathlib.Path(__file__).resolve().parent.parent
 
-WEIGHTS = _ROOT / "runs/rfdetr/checkpoint_best_regular.pth"
+WEIGHTS = _ROOT / "runs/rfdetr/checkpoint_best_total.pth"
 SIZE    = 512         # must be divisible by 16 (small patch size); 512 = 32×16
 VARIANT = "small"     # small  base  large
 PROFILE = _ROOT / "profiles/example"

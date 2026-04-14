@@ -4,25 +4,47 @@
     "models": {
         "yolo26": {
             "onnx_path": "models/yolo26_640.onnx",
-            "input_size": [640, 640],
+            "input_size": [
+                640,
+                640
+            ],
             "confidence_threshold": 0.25,
             "max_detections": 100,
             "preprocess": {
                 "scale": 0.003922,
-                "mean": [0.0, 0.0, 0.0],
-                "std":  [1.0, 1.0, 1.0]
+                "mean": [
+                    0.0,
+                    0.0,
+                    0.0
+                ],
+                "std": [
+                    1.0,
+                    1.0,
+                    1.0
+                ]
             }
         },
         "rfdetr": {
             "onnx_path": "models/rfdetr_small_512.onnx",
-            "input_size": [512, 512],
-            "confidence_threshold": 0.30,
+            "input_size": [
+                512,
+                512
+            ],
+            "confidence_threshold": 0.3,
             "max_detections": 100,
             "use_cuda_graph": false,
             "preprocess": {
                 "scale": 0.003922,
-                "mean": [0.485, 0.456, 0.406],
-                "std":  [0.229, 0.224, 0.225]
+                "mean": [
+                    0.485,
+                    0.456,
+                    0.406
+                ],
+                "std": [
+                    0.229,
+                    0.224,
+                    0.225
+                ]
             }
         }
     },
@@ -42,6 +64,12 @@
         "mouse_sensitivity": 3.5,
         "velocity_ema_alpha": 0.3
     },
-    "behaviors": ["action_1", "action_2"],
-    "class_names": ["target"]
+    "behaviors": [
+        "action_1",
+        "action_2",
+        "action_3"
+    ],
+    "class_names": [
+        "target"
+    ]
 }

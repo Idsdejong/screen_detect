@@ -79,6 +79,33 @@ struct AppConfig {
         float    confidence_threshold  = 0.40f;
     } action_2;
 
+    struct ActionThree {
+        static constexpr int MAX_CLASSES = 8;
+
+        uint16_t activation_key        = 0x06;  // VK_XBUTTON2
+        float    sensitivity           = 1.0f;
+        float    zoom_sensitivity      = 1.0f;
+        float    fov                   = 90.0f;
+        float    actual_fov            = 85.0f;
+        float    scoped_fov            = 10.0f;
+        float    yaw                   = 0.022f;
+        float    pitch                 = 0.022f;
+        int      monitor_width         = 2560;
+        int      monitor_height        = 1440;
+        bool     is_scoped             = false;
+        float    confidence_threshold  = 0.40f;
+        bool     do_click              = true;
+        float    click_delay_ms        = 0.0f;
+        float    extra_prediction_ms   = 0.0f;
+        float    max_prediction_ms     = 50.0f;
+        float    calibration_ema_alpha = 0.15f;
+
+        int   target_priority[MAX_CLASSES] = {0};
+        int   target_priority_count        = 1;
+        float class_aim_point_y[MAX_CLASSES] = {0.35f, 0.5f};
+        int   class_count                    = 2;
+    } action_3;
+
     // Available model architectures for this profile.
     std::vector<ModelEntry> models;
     std::string             active_model;  // matches a ModelEntry::name

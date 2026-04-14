@@ -19,6 +19,7 @@
 #include "action/sendinput_backend.h"
 #include "action/behaviors/action_1.h"
 #include "action/behaviors/action_2.h"
+#include "action/behaviors/action_3.h"
 
 namespace sd {
 
@@ -61,6 +62,7 @@ private:
     SendInputBackend  send_backend_;
     ActionOne         action_1_;
     ActionTwo         action_2_;
+    ActionThree       action_3_;
     ActionController  controller_;
 
     SharedState shared_;
@@ -69,6 +71,7 @@ private:
     CoordinateTransform transform_{};
     float*              d_input_ = nullptr;
     bool                tracker_enabled_ = false;
+    uint64_t            tracker_seq_     = 0;
     ID3D11DeviceContext* d3d_context_ = nullptr;
 
     std::thread capture_thread_;

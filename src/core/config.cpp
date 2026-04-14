@@ -241,6 +241,54 @@ bool loadConfig(const std::string& profile_path, AppConfig& out) {
         }
     }
 
+    auto a3_json_path = fs::path(profile_path) / "behaviors" / "action_3.json";
+    if (fs::exists(a3_json_path)) {
+        try {
+            json a3;
+            std::ifstream f(a3_json_path);
+            f >> a3;
+
+            if (a3.contains("activation_key")) {
+                auto& v = a3["activation_key"];
+                out.action_3.activation_key = v.is_string()
+                    ? parseVkName(v.get<std::string>()) : v.get<uint16_t>();
+            }
+            if (a3.contains("sensitivity"))          out.action_3.sensitivity = a3["sensitivity"].get<float>();
+            if (a3.contains("zoom_sensitivity"))     out.action_3.zoom_sensitivity = a3["zoom_sensitivity"].get<float>();
+            if (a3.contains("fov"))                  out.action_3.fov = a3["fov"].get<float>();
+            if (a3.contains("actual_fov"))           out.action_3.actual_fov = a3["actual_fov"].get<float>();
+            if (a3.contains("scoped_fov"))           out.action_3.scoped_fov = a3["scoped_fov"].get<float>();
+            if (a3.contains("yaw"))                  out.action_3.yaw = a3["yaw"].get<float>();
+            if (a3.contains("pitch"))                out.action_3.pitch = a3["pitch"].get<float>();
+            if (a3.contains("target_priority") && a3["target_priority"].is_array()) {
+                auto& tp = a3["target_priority"];
+                out.action_3.target_priority_count = std::min(static_cast<int>(tp.size()),
+                                                              AppConfig::ActionThree::MAX_CLASSES);
+                for (int i = 0; i < out.action_3.target_priority_count; ++i)
+                    out.action_3.target_priority[i] = tp[i].get<int>();
+            }
+            if (a3.contains("class_aim_points_y") && a3["class_aim_points_y"].is_array()) {
+                auto& ca = a3["class_aim_points_y"];
+                out.action_3.class_count = std::min(static_cast<int>(ca.size()),
+                                                    AppConfig::ActionThree::MAX_CLASSES);
+                for (int i = 0; i < out.action_3.class_count; ++i)
+                    out.action_3.class_aim_point_y[i] = ca[i].get<float>();
+            }
+            if (a3.contains("monitor_width"))        out.action_3.monitor_width = a3["monitor_width"].get<int>();
+            if (a3.contains("monitor_height"))       out.action_3.monitor_height = a3["monitor_height"].get<int>();
+            if (a3.contains("is_scoped"))            out.action_3.is_scoped = a3["is_scoped"].get<bool>();
+            if (a3.contains("confidence_threshold")) out.action_3.confidence_threshold = a3["confidence_threshold"].get<float>();
+            if (a3.contains("do_click"))             out.action_3.do_click = a3["do_click"].get<bool>();
+            if (a3.contains("click_delay_ms"))       out.action_3.click_delay_ms = a3["click_delay_ms"].get<float>();
+            if (a3.contains("extra_prediction_ms"))  out.action_3.extra_prediction_ms = a3["extra_prediction_ms"].get<float>();
+            if (a3.contains("max_prediction_ms"))    out.action_3.max_prediction_ms = a3["max_prediction_ms"].get<float>();
+            if (a3.contains("calibration_ema_alpha")) out.action_3.calibration_ema_alpha = a3["calibration_ema_alpha"].get<float>();
+        } catch (const std::exception& e) {
+            std::printf("[Config] Warning: failed to parse %s: %s\n",
+                        a3_json_path.string().c_str(), e.what());
+        }
+    }
+
     std::printf("[Config] Loaded profile: %s  active model: %s\n",
                 out.profile_name.c_str(), out.active_model.c_str());
     return true;

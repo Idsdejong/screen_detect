@@ -22,6 +22,7 @@ struct WorldSnapshot {
     int              tracked_count   = 0;
     InputState       input;
     ActionState      action_state   = ActionState::IDLE;
+    bool             tracker_frame_new = false;  // true when fresh tracker data this cycle
 
     struct {
         double inference_latency_ms;

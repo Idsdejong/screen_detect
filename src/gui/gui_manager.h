@@ -42,6 +42,7 @@ private:
 
     void renderStatsPanel();
     void renderControlPanel();
+    void renderAction3Panel();
     void renderPreviewPanel();
     void drawOverlay(ImDrawList* draw_list, float preview_x, float preview_y,
                      float scale_x, float scale_y,
@@ -75,7 +76,7 @@ private:
     // Keybind capture
     bool     capturing_key_  = false;
     int      capture_target_ = -1;   // which keybind slot
-    uint16_t pending_keys_[2] = {};  // [0]=action_1, [1]=action_2
+    uint16_t pending_keys_[3] = {};  // [0]=action_1, [1]=action_2, [2]=action_3
 
     // Cached detection snapshot (GUI thread only)
     DetectionResult cached_dets_{};

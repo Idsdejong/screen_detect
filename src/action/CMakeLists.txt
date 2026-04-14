@@ -3,6 +3,7 @@ add_library(sd_action STATIC
     sendinput_backend.cpp
     behaviors/action_2.cpp
     behaviors/action_1.cpp
+    behaviors/action_3.cpp
     behaviors/flappy_bot.cpp
 )
 

@@ -61,8 +61,9 @@ struct TrackedObject {
 struct TrackerResult {
     static constexpr int MAX_TRACKS = 100;
     TrackedObject tracks[MAX_TRACKS];
-    int     count     = 0;
-    int64_t frame_qpc = 0;
+    int      count     = 0;
+    int64_t  frame_qpc = 0;
+    uint64_t seq       = 0;   // monotonic counter, incremented each publish
 };
 
 // ── Mouse delta accumulator (for ego-motion compensation) ────────

@@ -180,6 +180,7 @@ bool GuiManager::init(GuiState* state, AppConfig* config) {
 
     pending_keys_[0] = config->action_1.activation_key;
     pending_keys_[1] = config->action_2.activation_key;
+    pending_keys_[2] = config->action_3.activation_key;
 
     // Find the index of the active model in the models list
     selected_model_idx_ = 0;
@@ -232,6 +233,7 @@ void GuiManager::render() {
 
     renderStatsPanel();
     renderControlPanel();
+    renderAction3Panel();
     renderPreviewPanel();
 
     ImGui::Render();
@@ -322,8 +324,8 @@ void GuiManager::renderControlPanel() {
     // Keybinds
     ImGui::Text("Keybinds");
 
-    const char* labels[2] = { "Action 1", "Action 2" };
-    for (int i = 0; i < 2; ++i) {
+    const char* labels[3] = { "Action 1", "Action 2", "Action 3" };
+    for (int i = 0; i < 3; ++i) {
         ImGui::PushID(i);
         ImGui::Text("%s: %s", labels[i], vkName(pending_keys_[i]));
         ImGui::SameLine();
@@ -395,11 +397,13 @@ static const char* vkToJsonName(uint16_t vk) {
 
 void GuiManager::saveKeybind(int slot, uint16_t vk) {
     // Update live config
-    if (slot == 0) config_->action_1.activation_key = vk;
-    else           config_->action_2.activation_key = vk;
+    if (slot == 0)      config_->action_1.activation_key = vk;
+    else if (slot == 1) config_->action_2.activation_key = vk;
+    else                config_->action_3.activation_key = vk;
 
     // Write to behavior JSON
-    const char* filename = (slot == 0) ? "action_1.json" : "action_2.json";
+    const char* filenames[3] = { "action_1.json", "action_2.json", "action_3.json" };
+    const char* filename = filenames[slot];
     auto path = std::filesystem::path(config_->profile_path) / "behaviors" / filename;
 
     nlohmann::json j;
@@ -423,6 +427,133 @@ void GuiManager::saveKeybind(int slot, uint16_t vk) {
     } catch (const std::exception& e) {
         std::printf("[GUI] Failed to save %s: %s\n", filename, e.what());
     }
+}
+
+// ── Action 3 Settings Panel ───────────────────────────────────────
+
+void GuiManager::renderAction3Panel() {
+    ImGui::SetNextWindowPos(ImVec2(10, 510), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(260, 420), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Action 3 - Flick");
+
+    auto& a3 = config_->action_3;
+    bool changed = false;
+
+    changed |= ImGui::SliderFloat("Sensitivity", &a3.sensitivity, 0.1f, 10.0f, "%.2f");
+    changed |= ImGui::SliderFloat("Zoom Sens", &a3.zoom_sensitivity, 0.1f, 10.0f, "%.2f");
+    changed |= ImGui::SliderFloat("FOV", &a3.fov, 10.0f, 170.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Actual FOV", &a3.actual_fov, 10.0f, 170.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Scoped FOV", &a3.scoped_fov, 1.0f, 90.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Yaw", &a3.yaw, 0.001f, 0.1f, "%.4f");
+    changed |= ImGui::SliderFloat("Pitch", &a3.pitch, 0.001f, 0.1f, "%.4f");
+
+    ImGui::Separator();
+    ImGui::Text("Class Targeting");
+
+    // Target priority order (drag to reorder not trivial in imgui, use up/down)
+    for (int i = 0; i < a3.target_priority_count; ++i) {
+        ImGui::PushID(100 + i);
+        char label[64];
+        const char* cls_name = (a3.target_priority[i] >= 0 &&
+                                a3.target_priority[i] < static_cast<int>(config_->class_names.size()))
+                               ? config_->class_names[a3.target_priority[i]].c_str() : "?";
+        snprintf(label, sizeof(label), "#%d: %s (class %d)", i + 1, cls_name, a3.target_priority[i]);
+        ImGui::Text("%s", label);
+        if (i > 0) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Up")) {
+                std::swap(a3.target_priority[i], a3.target_priority[i - 1]);
+                changed = true;
+            }
+        }
+        if (i < a3.target_priority_count - 1) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Down")) {
+                std::swap(a3.target_priority[i], a3.target_priority[i + 1]);
+                changed = true;
+            }
+        }
+        ImGui::PopID();
+    }
+
+    // Per-class aim point Y
+    ImGui::Separator();
+    ImGui::Text("Per-Class Aim Point Y");
+    for (int i = 0; i < a3.class_count; ++i) {
+        char label[64];
+        const char* cls_name = (i < static_cast<int>(config_->class_names.size()))
+                               ? config_->class_names[i].c_str() : "?";
+        snprintf(label, sizeof(label), "Class %d (%s)", i, cls_name);
+        changed |= ImGui::SliderFloat(label, &a3.class_aim_point_y[i], 0.0f, 1.0f, "%.2f");
+    }
+
+    ImGui::Separator();
+    changed |= ImGui::InputInt("Monitor Width", &a3.monitor_width, 1, 100);
+    changed |= ImGui::InputInt("Monitor Height", &a3.monitor_height, 1, 100);
+    changed |= ImGui::Checkbox("Scoped", &a3.is_scoped);
+    changed |= ImGui::SliderFloat("Confidence", &a3.confidence_threshold, 0.0f, 1.0f, "%.2f");
+    changed |= ImGui::Checkbox("Click After Flick", &a3.do_click);
+    if (a3.do_click)
+        changed |= ImGui::SliderFloat("Click Delay (ms)", &a3.click_delay_ms, 0.0f, 200.0f, "%.1f ms");
+
+    ImGui::Separator();
+    ImGui::Text("Prediction");
+    changed |= ImGui::SliderFloat("Extra Prediction (ms)", &a3.extra_prediction_ms, 0.0f, 50.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Max Prediction (ms)", &a3.max_prediction_ms, 5.0f, 100.0f, "%.1f");
+    changed |= ImGui::SliderFloat("Calibration Rate", &a3.calibration_ema_alpha, 0.01f, 0.5f, "%.2f");
+    if (gui_state_) {
+        float cal = gui_state_->calibrated_prediction_ms.load(std::memory_order_relaxed);
+        ImGui::Text("Calibrated: %.1f ms", cal);
+    }
+
+    if (changed) {
+        // Save to action_3.json
+        auto path = std::filesystem::path(config_->profile_path) / "behaviors" / "action_3.json";
+
+        nlohmann::json j;
+        if (std::filesystem::exists(path)) {
+            try {
+                std::ifstream f(path);
+                f >> j;
+            } catch (...) {}
+        }
+
+        const char* key_name = vkToJsonName(a3.activation_key);
+        if (key_name) j["activation_key"] = key_name;
+        else          j["activation_key"] = a3.activation_key;
+
+        j["sensitivity"]          = a3.sensitivity;
+        j["zoom_sensitivity"]     = a3.zoom_sensitivity;
+        j["fov"]                  = a3.fov;
+        j["actual_fov"]           = a3.actual_fov;
+        j["scoped_fov"]           = a3.scoped_fov;
+        j["yaw"]                  = a3.yaw;
+        j["pitch"]                = a3.pitch;
+        j["target_priority"] = nlohmann::json::array();
+        for (int i = 0; i < a3.target_priority_count; ++i)
+            j["target_priority"].push_back(a3.target_priority[i]);
+        j["class_aim_points_y"] = nlohmann::json::array();
+        for (int i = 0; i < a3.class_count; ++i)
+            j["class_aim_points_y"].push_back(a3.class_aim_point_y[i]);
+        j["monitor_width"]        = a3.monitor_width;
+        j["monitor_height"]       = a3.monitor_height;
+        j["is_scoped"]            = a3.is_scoped;
+        j["confidence_threshold"] = a3.confidence_threshold;
+        j["do_click"]             = a3.do_click;
+        j["click_delay_ms"]       = a3.click_delay_ms;
+        j["extra_prediction_ms"]  = a3.extra_prediction_ms;
+        j["max_prediction_ms"]    = a3.max_prediction_ms;
+        j["calibration_ema_alpha"] = a3.calibration_ema_alpha;
+
+        try {
+            std::ofstream f(path);
+            f << j.dump(4) << std::endl;
+        } catch (const std::exception& e) {
+            std::printf("[GUI] Failed to save action_3.json: %s\n", e.what());
+        }
+    }
+
+    ImGui::End();
 }
 
 // ── Preview Panel + Bounding Box Overlay ──────────────────────────

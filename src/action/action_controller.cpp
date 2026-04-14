@@ -45,8 +45,13 @@ void ActionController::update(SharedState& shared) {
     if (shared.detections.consume()) {
         latest_dets_ = shared.detections.readBuffer();
     }
+    bool tracker_new = false;
     if (shared.tracker.consume()) {
         latest_tracker_ = shared.tracker.readBuffer();
+        if (latest_tracker_.seq != last_tracker_seq_) {
+            tracker_new = true;
+            last_tracker_seq_ = latest_tracker_.seq;
+        }
     }
 
     // Seq-lock write for GUI (non-blocking, ~0.2us)
@@ -69,6 +74,7 @@ void ActionController::update(SharedState& shared) {
     snap.tracked_count   = latest_tracker_.count;
     snap.input           = input_;
     snap.action_state    = state_;
+    snap.tracker_frame_new = tracker_new;
     snap.timing.inference_latency_ms = latest_dets_.inference_ms;
     snap.timing.frame_age_ms = qpcToMs(qpcNow() - latest_dets_.frame_qpc);
     snap.timing.action_latency_ms = 1.0;  // conservative estimate

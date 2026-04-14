@@ -127,6 +127,37 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
         action_2_.init(aa_cfg);
     }
 
+    bool action_3_active = std::find(behaviors.begin(), behaviors.end(), "action_3") != behaviors.end();
+    if (action_3_active) {
+        ActionThree::Config a3_cfg;
+        a3_cfg.activation_key       = config_.action_3.activation_key;
+        a3_cfg.sensitivity          = config_.action_3.sensitivity;
+        a3_cfg.zoom_sensitivity     = config_.action_3.zoom_sensitivity;
+        a3_cfg.fov                  = config_.action_3.fov;
+        a3_cfg.actual_fov           = config_.action_3.actual_fov;
+        a3_cfg.scoped_fov           = config_.action_3.scoped_fov;
+        a3_cfg.yaw                  = config_.action_3.yaw;
+        a3_cfg.pitch                = config_.action_3.pitch;
+        a3_cfg.target_priority_count = config_.action_3.target_priority_count;
+        for (int i = 0; i < a3_cfg.target_priority_count; ++i)
+            a3_cfg.target_priority[i] = config_.action_3.target_priority[i];
+        a3_cfg.class_count = config_.action_3.class_count;
+        for (int i = 0; i < a3_cfg.class_count; ++i)
+            a3_cfg.class_aim_point_y[i] = config_.action_3.class_aim_point_y[i];
+        a3_cfg.monitor_width        = config_.action_3.monitor_width;
+        a3_cfg.monitor_height       = config_.action_3.monitor_height;
+        a3_cfg.is_scoped            = config_.action_3.is_scoped;
+        a3_cfg.confidence_threshold = config_.action_3.confidence_threshold;
+        a3_cfg.do_click             = config_.action_3.do_click;
+        a3_cfg.click_delay_ms       = config_.action_3.click_delay_ms;
+        a3_cfg.extra_prediction_ms  = config_.action_3.extra_prediction_ms;
+        a3_cfg.max_prediction_ms    = config_.action_3.max_prediction_ms;
+        a3_cfg.calibration_ema_alpha = config_.action_3.calibration_ema_alpha;
+        action_3_.init(a3_cfg);
+        if (gui_state_)
+            action_3_.setCalibrationOutput(&gui_state_->calibrated_prediction_ms);
+    }
+
     ActionController::Config ac_cfg;
     ac_cfg.screen_width  = static_cast<int>(desktop_w);
     ac_cfg.screen_height = static_cast<int>(desktop_h);
@@ -139,6 +170,7 @@ bool Pipeline::init(const AppConfig& config, GraphicsDevice& device) {
     if (gui_state_) controller_.setGuiState(gui_state_);
     if (action_1_active) controller_.addBehavior(&action_1_);
     if (action_2_active)  controller_.addBehavior(&action_2_);
+    if (action_3_active)  controller_.addBehavior(&action_3_);
 
     if (gui_state_)
         frame_buffer_.initPreview(device.device(), reg_w, reg_h);
@@ -256,6 +288,7 @@ void Pipeline::inferenceLoop() {
             auto& tr = shared_.tracker.writeBuffer();
             tracker_.fillResult(tr, infer_ms, 1.0);
             tr.frame_qpc = meta.qpc_timestamp;
+            tr.seq       = ++tracker_seq_;
             shared_.tracker.publish();
         }
 

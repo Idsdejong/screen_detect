@@ -55,6 +55,7 @@ private:
     DetectionResult latest_dets_{};
     TrackerResult   latest_tracker_{};
     InputState      input_{};
+    uint64_t        last_tracker_seq_ = 0;
 
     std::atomic<int> trigger_count_{0};
 
