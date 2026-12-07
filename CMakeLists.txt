@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.28)
 project(screen-detect LANGUAGES CXX CUDA)
 
-# ── C++ / CUDA standards ────────────────────────────────────────────
+# C++ / CUDA standards
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 20)
@@ -13,17 +13,17 @@ set(CMAKE_CUDA_ARCHITECTURES 86)
 # Use shared CUDA runtime (avoid duplicate symbols with cudart_static)
 set(CMAKE_CUDA_RUNTIME_LIBRARY Shared)
 
-# ── Module path ─────────────────────────────────────────────────────
+# Module path
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-# ── TensorRT ────────────────────────────────────────────────────────
+# TensorRT
 set(TensorRT_ROOT "C:/TensorRT-10.16.0.72" CACHE PATH "TensorRT installation root")
 find_package(TensorRT 10 REQUIRED)
 
-# ── CUDA Toolkit (for cudart, cuda_runtime.h etc.) ──────────────────
+# CUDA Toolkit (for cudart, cuda_runtime.h etc.)
 find_package(CUDAToolkit 12.6 REQUIRED)
 
-# ── Third-party libraries ───────────────────────────────────────────
+# Third-party libraries
 
 # Dear ImGui (static library from vendored sources)
 add_library(imgui STATIC
@@ -42,7 +42,7 @@ target_link_libraries(imgui PUBLIC d3d11.lib dxgi.lib)
 add_library(nlohmann_json INTERFACE)
 target_include_directories(nlohmann_json INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 
-# ── Source subdirectories (each builds a static library) ────────────
+# Source subdirectories (each builds a static library)
 add_subdirectory(src/core)
 add_subdirectory(src/capture)
 add_subdirectory(src/interop)
@@ -51,7 +51,7 @@ add_subdirectory(src/tracker)
 add_subdirectory(src/action)
 add_subdirectory(src/gui)
 
-# ── Main executable ─────────────────────────────────────────────────
+# Main executable
 add_executable(screen-detect
     src/main.cu
     src/application.cu
